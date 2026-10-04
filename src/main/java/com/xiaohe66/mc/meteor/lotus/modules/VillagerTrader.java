@@ -3,6 +3,8 @@ package com.xiaohe66.mc.meteor.lotus.modules;
 import baritone.api.event.listener.AbstractGameEventListener;
 import com.xiaohe66.mc.meteor.lotus.bo.ItemBo;
 import com.xiaohe66.mc.meteor.lotus.modules.step.Steps;
+import com.xiaohe66.mc.meteor.lotus.modules.villager.ProfessionOrderListSetting;
+import com.xiaohe66.mc.meteor.lotus.modules.villager.ProfessionRosterSetting;
 import com.xiaohe66.mc.meteor.lotus.modules.villager.VillagerEntityWarp;
 import com.xiaohe66.mc.meteor.lotus.modules.villager.VillagerSettingWarp;
 import com.xiaohe66.mc.meteor.lotus.modules.villager.VillagerType;
@@ -105,16 +107,31 @@ public class VillagerTrader extends WalkModule implements AbstractGameEventListe
     private final Setting<BlockPos>[] unloadPosSettings = this.createPosSettings("卸货点", this.unloadPointCount, sgUnload);
     private final Setting<BlockPos>[] emeraldPosSettings = this.createPosSettings("绿宝石点", this.emeraldPointCount, sgEmerald);
     private final Setting<BlockPos>[] supplyPosSettings = this.createPosSettings("取货点", this.supplyPointCount, sgSupply);
-    private final VillagerSettingWarp villagerSettingWarp1 = new VillagerSettingWarp(this.settings, sgGeneral, "牧师", VillagerType.牧师, this::onVillagerSettingChanged);
-    private final VillagerSettingWarp villagerSettingWarp2 = new VillagerSettingWarp(this.settings, sgGeneral, "农民", VillagerType.农民, this::onVillagerSettingChanged);
-    private final VillagerSettingWarp villagerSettingWarp3 = new VillagerSettingWarp(this.settings, sgGeneral, "图书管理员", VillagerType.图书管理员, this::onVillagerSettingChanged);
-    private final VillagerSettingWarp villagerSettingWarp4 = new VillagerSettingWarp(this.settings, sgGeneral, "盔甲匠", VillagerType.盔甲匠, this::onVillagerSettingChanged);
-    private final VillagerSettingWarp villagerSettingWarp5 = new VillagerSettingWarp(this.settings, sgGeneral, "武器匠", VillagerType.武器匠, this::onVillagerSettingChanged);
-    private final VillagerSettingWarp villagerSettingWarp6 = new VillagerSettingWarp(this.settings, sgGeneral, "工具匠", VillagerType.工具匠, this::onVillagerSettingChanged);
-    private final VillagerSettingWarp villagerSettingWarp8 = new VillagerSettingWarp(this.settings, sgGeneral, "渔夫", VillagerType.渔夫, this::onVillagerSettingChanged);
-    private final VillagerSettingWarp villagerSettingWarp9 = new VillagerSettingWarp(this.settings, sgGeneral, "制箭师", VillagerType.制箭师, this::onVillagerSettingChanged);
-    private final VillagerSettingWarp villagerSettingWarp10 = new VillagerSettingWarp(this.settings, sgGeneral, "皮匠", VillagerType.皮匠, this::onVillagerSettingChanged);
-    private final VillagerSettingWarp villagerSettingWarp7 = new VillagerSettingWarp(this.settings, sgGeneral, "其他", VillagerType.石匠, this::onVillagerSettingChanged);
+    private final SettingGroup sgProfession = settings.createGroup("职业设置");
+    private final Setting<List<VillagerType>> professionOrder = sgProfession.add(new ProfessionOrderListSetting.Builder()
+        .name("职业顺序")
+        .description("所有职业的交易优先级顺序。列表前N个职业会显示在设置中(可单独配置交易), 其余职业归入<其他>统一配置类型与交易。调整顺序请点<编辑>按钮")
+        .defaultValue(new ArrayList<>(List.of(VillagerType.牧师, VillagerType.农民, VillagerType.图书管理员, VillagerType.盔甲匠, VillagerType.武器匠, VillagerType.工具匠, VillagerType.渔夫, VillagerType.制箭师, VillagerType.皮匠, VillagerType.屠夫, VillagerType.制图师, VillagerType.牧羊人, VillagerType.石匠)))
+        .onChanged(v -> this.onProfessionConfigChanged(true))
+        .build());
+    private final Setting<Integer> professionDisplayCount = sgProfession.add(new IntSetting.Builder()
+        .name("显示职业数")
+        .description("职业顺序列表中前N个职业在设置中显示独立交易配置(勾选框), 其余职业归入<其他>。范围 1-13(共13种职业)")
+        .min(1)
+        .max(13)
+        .sliderMin(1)
+        .sliderMax(13)
+        .defaultValue(6)
+        .onChanged(v -> this.onProfessionConfigChanged(true))
+        .build());
+    private final Map<VillagerType, VillagerSettingWarp> typeWarpMap;
+    private final VillagerSettingWarp otherWarp = new VillagerSettingWarp(this.settings, sgProfession, "其他", this.getFirstHiddenProfessionOrDefault(), true, () -> this.isOtherVisible(), this::onVillagerSettingChanged);
+    private final Setting<Boolean> professionRoster = sgProfession.add(new ProfessionRosterSetting.Builder()
+        .name("职业勾选")
+        .description("按职业顺序显示前N个职业的交易勾选框(勾选后可在对应交易配置中设定交易对), 其余职业归入<其他>")
+        .visible(() -> true)
+        .build());
+    private boolean professionDisplayDirty;
     private final Setting<Boolean> initBtn = sgGeneral.add(new BoolSetting.Builder()
         .name("初始化")
         .description("使用前需要先初始化, 否则无法使用")
@@ -123,7 +140,6 @@ public class VillagerTrader extends WalkModule implements AbstractGameEventListe
         .build());
     private static final int firstTraderTime = 2000;
     private static final int secondTraderTime = 9000;
-    private final Map<VillagerType, VillagerSettingWarp> villagerSettingWarpMap;
     private List<VillagerEntityWarp> villagerList;
     private List<BlockPos> validUnloadPosList;
     private List<BlockPos> validEmeraldPosList;
@@ -164,16 +180,15 @@ public class VillagerTrader extends WalkModule implements AbstractGameEventListe
         this.addStep(Steps.OPEN_TRADE, this::openTrade);
         this.addStep(Steps.EXECUTE_TRADE, this::executeTrade);
         this.addStep(Steps.WAIT, this::waitTrade);
-        this.villagerSettingWarpMap = new LinkedHashMap<VillagerType, VillagerSettingWarp>();
-        this.villagerSettingWarpMap.put(VillagerType.牧师, this.villagerSettingWarp1);
-        this.villagerSettingWarpMap.put(VillagerType.农民, this.villagerSettingWarp2);
-        this.villagerSettingWarpMap.put(VillagerType.图书管理员, this.villagerSettingWarp3);
-        this.villagerSettingWarpMap.put(VillagerType.盔甲匠, this.villagerSettingWarp4);
-        this.villagerSettingWarpMap.put(VillagerType.武器匠, this.villagerSettingWarp5);
-        this.villagerSettingWarpMap.put(VillagerType.工具匠, this.villagerSettingWarp6);
-        this.villagerSettingWarpMap.put(VillagerType.渔夫, this.villagerSettingWarp8);
-        this.villagerSettingWarpMap.put(VillagerType.制箭师, this.villagerSettingWarp9);
-        this.villagerSettingWarpMap.put(VillagerType.皮匠, this.villagerSettingWarp10);
+        this.typeWarpMap = this.createTypeWarpMap();
+    }
+
+    private Map<VillagerType, VillagerSettingWarp> createTypeWarpMap() {
+        Map<VillagerType, VillagerSettingWarp> map = new LinkedHashMap<>();
+        for (VillagerType type : VillagerType.values()) {
+            map.put(type, new VillagerSettingWarp(this.settings, sgProfession, type.name(), type, false, () -> this.isProfessionDisplayed(type), this::onVillagerSettingChanged));
+        }
+        return map;
     }
 
     private Setting<BlockPos>[] createPosSettings(String prefix, Setting<Integer> countSetting, SettingGroup group) {
@@ -211,6 +226,12 @@ public class VillagerTrader extends WalkModule implements AbstractGameEventListe
             return;
         }
         super.onActivate();
+        // 設定載入期間標記的職業顯示重建, 在啟動時執行(此時所有設定已完整載入)
+        if (this.professionDisplayDirty) {
+            this.professionDisplayDirty = false;
+            this.rebuildProfessionDisplay();
+            this.reorderTradeGroups();
+        }
         if (this.villagerList.isEmpty()) {
             this.warning("启动前没有初始化, 自动初始化", new Object[0]);
             if (!this.tryInit()) {
@@ -339,10 +360,166 @@ public class VillagerTrader extends WalkModule implements AbstractGameEventListe
         return posList;
     }
 
+    public boolean isOtherVisible() {
+        return this.professionDisplayCount.get() < VillagerType.values().length;
+    }
+
+    public List<VillagerType> getProfessionOrder() {
+        return this.professionOrder.get();
+    }
+
+    public int getProfessionDisplayCount() {
+        return this.professionDisplayCount.get();
+    }
+
+    public VillagerSettingWarp getTypeWarp(VillagerType type) {
+        return this.typeWarpMap.get(type);
+    }
+
+    public VillagerSettingWarp getOtherWarp() {
+        return this.otherWarp;
+    }
+
+    private VillagerType getFirstHiddenProfessionOrDefault() {
+        List<VillagerType> order = this.professionOrder.get();
+        int count = this.professionDisplayCount.get();
+        for (int i = count; i < order.size(); ++i) {
+            VillagerType type = order.get(i);
+            if (type != null) {
+                return type;
+            }
+        }
+        return VillagerType.石匠;
+    }
+
+    private boolean isProfessionDisplayed(VillagerType type) {
+        int index = this.professionOrder.get().indexOf(type);
+        return index >= 0 && index < this.professionDisplayCount.get();
+    }
+
+    private VillagerSettingWarp getWarpForType(VillagerType currentType) {
+        if (this.isProfessionDisplayed(currentType)) {
+            return this.typeWarpMap.get(currentType);
+        }
+        return this.isOtherVisible() && this.otherWarp.getType() == currentType ? this.otherWarp : null;
+    }
+
     private List<VillagerSettingWarp> getAllSettingWarps() {
-        List<VillagerSettingWarp> list = new ArrayList<VillagerSettingWarp>(this.villagerSettingWarpMap.values());
-        list.add(this.villagerSettingWarp7);
+        List<VillagerSettingWarp> list = new ArrayList<VillagerSettingWarp>();
+        for (VillagerType type : this.professionOrder.get()) {
+            if (!this.isProfessionDisplayed(type)) continue;
+            VillagerSettingWarp warp = this.typeWarpMap.get(type);
+            if (warp != null) {
+                list.add(warp);
+            }
+        }
+        if (this.isOtherVisible()) {
+            list.add(this.otherWarp);
+        }
         return list;
+    }
+
+    private void onProfessionConfigChanged(boolean typeChanged) {
+        // 一律只標記延遲重建, 絕不在 onChanged 回調中直接修改設定結構(groups/settings List),
+        // 因為 Modules.load 期間會迭代這些 List(reset/fromTag 也會觸發 onChanged),
+        // 直接重建會造成 ConcurrentModificationException;
+        // 實際重建由 MeteorLotus 的每幀 tick handler 在下一幀消費(載入階段無 tick, 天然安全)
+        this.professionDisplayDirty = true;
+        this.settings.invalidate();
+        this.onVillagerSettingChanged(true);
+    }
+
+    public void rebuildProfessionDisplayIfDirty() {
+        if (this.professionDisplayDirty) {
+            this.professionDisplayDirty = false;
+            this.rebuildProfessionDisplay();
+            this.reorderTradeGroups();
+            this.settings.invalidate();
+        }
+    }
+
+    private void reorderTradeGroups() {
+        // 依職業列表順序重排「交易_X」設定群組(在設定畫面中的顯示順序); 非交易群組保持原順序, 其他固定最後
+        List<SettingGroup> tradeGroups = new ArrayList<SettingGroup>();
+        SettingGroup otherGroup = null;
+        for (SettingGroup group : this.settings.groups) {
+            if (group.name.startsWith("交易_")) {
+                if (group.name.equals("交易_其他")) {
+                    otherGroup = group;
+                } else {
+                    tradeGroups.add(group);
+                }
+            }
+        }
+        if (tradeGroups.isEmpty()) {
+            return;
+        }
+        List<SettingGroup> ordered = new ArrayList<SettingGroup>();
+        for (SettingGroup group : this.settings.groups) {
+            if (!group.name.startsWith("交易_")) {
+                ordered.add(group);
+            }
+        }
+        for (VillagerType type : this.professionOrder.get()) {
+            for (int i = 0; i < tradeGroups.size(); ++i) {
+                SettingGroup g = tradeGroups.get(i);
+                if (g.name.equals("交易_" + type.name())) {
+                    ordered.add(g);
+                    tradeGroups.remove(i);
+                    break;
+                }
+            }
+        }
+        ordered.addAll(tradeGroups);
+        if (otherGroup != null) {
+            ordered.add(otherGroup);
+        }
+        this.settings.groups.clear();
+        this.settings.groups.addAll(ordered);
+    }
+
+    private void rebuildProfessionDisplay() {
+        // 被移出顯示的職業取消勾選; 仍在顯示內的職業勾選維持不變
+        for (VillagerType type : VillagerType.values()) {
+            if (this.isProfessionDisplayed(type)) continue;
+            VillagerSettingWarp warp = this.typeWarpMap.get(type);
+            if (warp != null && warp.isOpen()) {
+                warp.setOpen(false);
+            }
+        }
+        // 職業數==13(所有職業都有獨立勾選): 其他取消勾選
+        if (!this.isOtherVisible() && this.otherWarp.isOpen()) {
+            this.otherWarp.setOpen(false);
+        }
+        // 其他類型同步為列表中第一個未顯示的職業(若目前類型已變成顯示職業, 避免未顯示職業無法透過其他交易)
+        if (this.isOtherVisible()) {
+            VillagerType currentType = this.otherWarp.getType();
+            if (this.isProfessionDisplayed(currentType)) {
+                this.otherWarp.setType(this.getFirstHiddenProfessionOrDefault());
+            }
+        }
+    }
+
+    @Override
+    protected void onOpenContainerStuck(BlockPos blockPos) {
+        // 開容器連續失敗(如被伺服器拉回至無法點到容器的位置): 重新尋路回目標點, 避免無限重試「未找到合适的点击面」
+        this.info("打开容器失败次数过多, 重新寻路靠近", new Object[0]);
+        this.openFailCount = 0;
+        if (this.step == Steps.TAKE_ITEM) {
+            BlockPos viewPos = HeBlockUtils.findViewPos(this.curTakePos);
+            if (viewPos != null) {
+                this.gotoTargetIfNeed(viewPos, 1, Steps.TAKE_ITEM, "重新靠近取货点");
+                return;
+            }
+            this.nextTakePoint();
+        } else if (this.step == Steps.PUT_ITEM) {
+            BlockPos viewPos = HeBlockUtils.findViewPos(this.curPutPos);
+            if (viewPos != null) {
+                this.gotoTargetIfNeed(viewPos, 1, Steps.PUT_ITEM, "重新靠近卸货点");
+                return;
+            }
+            this.nextPutPoint();
+        }
     }
 
     private void gotoTakeIfNotFull() {
@@ -531,18 +708,22 @@ public class VillagerTrader extends WalkModule implements AbstractGameEventListe
         List<VillagerEntityWarp> validVillagerList = timeOfDay > 9000L ? this.villagerList.stream().filter(warp -> warp.getDay() < day || warp.getTimeOfDay() < 8900L).filter(warp -> !warp.isTradedThisRound()).collect(Collectors.toList()) : (timeOfDay > 2020L ? this.villagerList.stream().filter(warp -> warp.getDay() < day || warp.getTimeOfDay() < 2000L).filter(warp -> !warp.isTradedThisRound()).collect(Collectors.toList()) : this.villagerList.stream().filter(warp -> warp.getDay() < day && warp.getTimeOfDay() < 8900L).filter(warp -> !warp.isTradedThisRound()).collect(Collectors.toList()));
         Map<VillagerType, List<VillagerEntityWarp>> typeListMap = validVillagerList.stream().collect(Collectors.groupingBy(VillagerEntityWarp::getVillagerType));
         VillagerSettingWarp settingWarp = null;
-        for (Map.Entry<VillagerType, VillagerSettingWarp> entry : this.villagerSettingWarpMap.entrySet()) {
-            if (!typeListMap.containsKey(entry.getKey())) continue;
-            validVillagerList = typeListMap.get(entry.getKey());
-            settingWarp = entry.getValue();
+        List<VillagerType> order = this.professionOrder.get();
+        for (int i = 0; i < order.size() && i < this.professionDisplayCount.get(); ++i) {
+            VillagerType type = order.get(i);
+            if (!typeListMap.containsKey(type)) continue;
+            VillagerSettingWarp warp = this.typeWarpMap.get(type);
+            if (warp == null || !warp.isOpen()) continue;
+            validVillagerList = typeListMap.get(type);
+            settingWarp = warp;
             break;
         }
         if (settingWarp != null) {
             this.curVillagerSettingWarp = settingWarp;
-        } else {
-            validVillagerList = typeListMap.getOrDefault(this.villagerSettingWarp7.getType(), Collections.emptyList());
+        } else if (this.isOtherVisible() && this.otherWarp.isOpen()) {
+            validVillagerList = typeListMap.getOrDefault(this.otherWarp.getType(), Collections.emptyList());
             if (!validVillagerList.isEmpty()) {
-                this.curVillagerSettingWarp = this.villagerSettingWarp7;
+                this.curVillagerSettingWarp = this.otherWarp;
             }
         }
         VillagerEntityWarp best = null;
@@ -960,8 +1141,8 @@ public class VillagerTrader extends WalkModule implements AbstractGameEventListe
             Villager villager = (Villager)entity;
             VillagerType currentType = VillagerType.fromEntry(villager.getVillagerData().profession());
             if (currentType == null) continue;
-            VillagerSettingWarp villagerSettingWarp = this.villagerSettingWarpMap.getOrDefault(currentType, this.villagerSettingWarp7);
-            if (!villagerSettingWarp.isOpen() || currentType != villagerSettingWarp.getType()) continue;
+            VillagerSettingWarp villagerSettingWarp = this.getWarpForType(currentType);
+            if (villagerSettingWarp == null || !villagerSettingWarp.isOpen() || currentType != villagerSettingWarp.getType()) continue;
             BlockPos pos = this.getOperatePos(villager, currentType, Direction.EAST);
             if (pos == null) {
                 pos = this.getOperatePos(villager, currentType, Direction.SOUTH);

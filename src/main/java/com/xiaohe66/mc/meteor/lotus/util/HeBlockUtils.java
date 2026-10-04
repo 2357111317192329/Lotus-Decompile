@@ -169,13 +169,14 @@ public class HeBlockUtils {
         return pos.equals(result.getBlockPos());
     }
 
-    public static void open(BlockPos pos) {
+    public static boolean open(BlockPos pos) {
         Direction clickSide = HeBlockUtils.findClickSide(pos);
         if (clickSide != null) {
             HeBlockUtils.open(pos, clickSide);
-        } else {
-            ChatUtils.warning((String)"未找到合适的点击面", (Object[])new Object[0]);
+            return true;
         }
+        ChatUtils.warning((String)"未找到合适的点击面", (Object[])new Object[0]);
+        return false;
     }
 
     private static Direction findClickSide(BlockPos pos) {

@@ -21,6 +21,7 @@ import java.util.Set;
 import java.util.function.Consumer;
 import meteordevelopment.meteorclient.settings.BoolSetting;
 import meteordevelopment.meteorclient.settings.EnumSetting;
+import meteordevelopment.meteorclient.settings.IVisible;
 import meteordevelopment.meteorclient.settings.Setting;
 import meteordevelopment.meteorclient.settings.SettingGroup;
 import meteordevelopment.meteorclient.settings.Settings;
@@ -35,23 +36,24 @@ public class VillagerSettingWarp {
     private final Setting<List<TradeRule>> tradeRuleSetting;
     private List<String> lastTypeSignature;
 
-    public VillagerSettingWarp(Settings settings, SettingGroup settingGroup, String name, VillagerType defaultType, Consumer<Boolean> onChange) {
+    public VillagerSettingWarp(Settings settings, SettingGroup settingGroup, String name, VillagerType defaultType, boolean typeSelectable, IVisible professionVisible, Consumer<Boolean> onChange) {
         this.openSetting = settingGroup.add(new BoolSetting.Builder()
             .name("交易_" + name)
             .defaultValue(false)
+            .visible(() -> false)
             .onChanged(v -> onChange.accept(true))
             .build());
         this.itemGroup = settings.createGroup("交易_" + name);
         this.typeSetting = this.itemGroup.add(new EnumSetting.Builder<VillagerType>()
             .name(name + "_村民类型")
             .defaultValue(defaultType)
-            .visible(() -> this.openSetting.get() != false && defaultType == VillagerType.石匠)
+            .visible(() -> this.openSetting.get() != false && typeSelectable)
             .onChanged(v -> onChange.accept(true))
             .build());
         this.tradeRuleSetting = this.itemGroup.add(new TradeRuleListSetting.Builder()
             .name(name + "_交易对")
             .description("配置交易对: 型别(买/卖/附魔书), 物品或附魔, 价格上限。买/附魔书价格上限为买一个所需的绿宝石数, 卖价格上限为换1个绿宝石所需的物品数")
-            .visible(() -> this.openSetting.get())
+            .visible(() -> this.openSetting.get() && professionVisible.isVisible())
             .onChanged(v -> this.onTradeRulesChanged(onChange))
             .build());
         this.lastTypeSignature = this.getTypeSignature();
@@ -74,6 +76,18 @@ public class VillagerSettingWarp {
 
     public boolean isOpen() {
         return this.openSetting.get();
+    }
+
+    public Setting<Boolean> getOpenSetting() {
+        return this.openSetting;
+    }
+
+    public void setOpen(boolean open) {
+        this.openSetting.set(open);
+    }
+
+    public void setType(VillagerType type) {
+        this.typeSetting.set(type);
     }
 
     public VillagerType getType() {

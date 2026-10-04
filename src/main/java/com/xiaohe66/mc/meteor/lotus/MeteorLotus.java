@@ -37,9 +37,15 @@ import com.xiaohe66.mc.meteor.lotus.modules.PreviewTool;
 import com.xiaohe66.mc.meteor.lotus.modules.RaidHelper;
 import com.xiaohe66.mc.meteor.lotus.modules.RedstoneAssist;
 import com.xiaohe66.mc.meteor.lotus.modules.StorageEspPlus;
+import com.xiaohe66.mc.meteor.lotus.modules.VillagerTrader;
 import com.xiaohe66.mc.meteor.lotus.modules.villager.TradeRule;
 import com.xiaohe66.mc.meteor.lotus.modules.villager.TradeRuleListSetting;
 import com.xiaohe66.mc.meteor.lotus.modules.villager.TradeRuleListSettingScreen;
+import com.xiaohe66.mc.meteor.lotus.modules.villager.ProfessionOrderListSetting;
+import com.xiaohe66.mc.meteor.lotus.modules.villager.ProfessionOrderListSettingScreen;
+import com.xiaohe66.mc.meteor.lotus.modules.villager.ProfessionRosterSetting;
+import com.xiaohe66.mc.meteor.lotus.modules.villager.VillagerSettingWarp;
+import com.xiaohe66.mc.meteor.lotus.modules.villager.VillagerType;
 import meteordevelopment.meteorclient.events.world.TickEvent;
 import meteordevelopment.meteorclient.MeteorClient;
 import meteordevelopment.meteorclient.addons.MeteorAddon;
@@ -47,7 +53,9 @@ import meteordevelopment.meteorclient.events.game.GameJoinedEvent;
 import meteordevelopment.meteorclient.events.game.GameLeftEvent;
 import meteordevelopment.meteorclient.gui.renderer.GuiRenderer;
 import meteordevelopment.meteorclient.gui.utils.SettingsWidgetFactory;
+import meteordevelopment.meteorclient.gui.widgets.containers.WTable;
 import meteordevelopment.meteorclient.gui.widgets.pressable.WButton;
+import meteordevelopment.meteorclient.gui.widgets.pressable.WCheckbox;
 import meteordevelopment.meteorclient.settings.Setting;
 import meteordevelopment.meteorclient.systems.modules.Category;
 import meteordevelopment.meteorclient.systems.modules.Modules;
@@ -94,6 +102,18 @@ public class MeteorLotus extends MeteorAddon {
         }
         MeteorClient.EVENT_BUS.subscribe(this);
         MeteorClient.EVENT_BUS.subscribe(new DelayedI18nRefreshTask(this));
+        // 每幀消費 VillagerTrader 標記的職業顯示延遲重建。
+        // onChanged 回調中絕不能直接修改設定群組結構(Modules.load 期間會迭代 settings/groups List),
+        // 因此一律延遲到下一幀 tick 執行: 載入階段無 tick 天然安全, 主選單/遊戲中下一幀即完成排序
+        MeteorClient.EVENT_BUS.subscribe(new Object() {
+            @EventHandler
+            private void onTick(TickEvent.Post event) {
+                VillagerTrader vt = Modules.get().get(VillagerTrader.class);
+                if (vt != null) {
+                    vt.rebuildProfessionDisplayIfDirty();
+                }
+            }
+        });
     }
 
     @EventHandler
@@ -142,6 +162,40 @@ public class MeteorLotus extends MeteorAddon {
             WButton reset = table.add(theme.button(GuiRenderer.RESET)).widget();
             reset.action = tradeSetting::reset;
             reset.tooltip = "Reset";
+        });
+        SettingsWidgetFactory.registerCustomFactory(ProfessionOrderListSetting.class, theme -> (table, setting) -> {
+            @SuppressWarnings("unchecked")
+            Setting<List<VillagerType>> orderSetting = (Setting<List<VillagerType>>)setting;
+            WButton edit = table.add(theme.button(GuiRenderer.EDIT)).expandCellX().widget();
+            edit.action = () -> Minecraft.getInstance().setScreen(new ProfessionOrderListSettingScreen(theme, orderSetting));
+            WButton reset = table.add(theme.button(GuiRenderer.RESET)).widget();
+            reset.action = orderSetting::reset;
+            reset.tooltip = "Reset";
+        });
+        SettingsWidgetFactory.registerCustomFactory(ProfessionRosterSetting.class, theme -> (table, setting) -> {
+            if (!(setting.module instanceof VillagerTrader)) {
+                return;
+            }
+            VillagerTrader module = (VillagerTrader)setting.module;
+            WTable inner = table.add(theme.table()).expandX().widget();
+            for (VillagerType type : module.getProfessionOrder()) {
+                if (module.getProfessionDisplayCount() <= module.getProfessionOrder().indexOf(type)) continue;
+                VillagerSettingWarp warp = module.getTypeWarp(type);
+                if (warp == null) {
+                    continue;
+                }
+                WCheckbox checkbox = inner.add(theme.checkbox(warp.isOpen())).widget();
+                checkbox.action = () -> warp.setOpen(checkbox.checked);
+                inner.add(theme.label("交易_" + type.name())).expandCellX();
+                inner.row();
+            }
+            if (module.isOtherVisible()) {
+                VillagerSettingWarp otherWarp = module.getOtherWarp();
+                WCheckbox checkbox = inner.add(theme.checkbox(otherWarp.isOpen())).widget();
+                checkbox.action = () -> otherWarp.setOpen(checkbox.checked);
+                inner.add(theme.label("交易_其他")).expandCellX();
+                inner.row();
+            }
         });
     }
 

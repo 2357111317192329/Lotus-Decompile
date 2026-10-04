@@ -55,6 +55,7 @@ extends Module {
     private Step openStatus;
     private long lastOpenTime;
     private BlockPos lastBlockPos;
+    protected int openFailCount;
 
     public BaseModule(String name, String description) {
         this(name, description, 5);
@@ -218,6 +219,11 @@ extends Module {
             this.openStatus = Steps.IDLE;
             HeInvUtils.closeCurScreen();
             this.warning("打开的容器错误", new Object[0]);
+            ++this.openFailCount;
+            if (this.openFailCount >= 5) {
+                this.openFailCount = 0;
+                this.onOpenContainerStuck(blockPos);
+            }
             this.setDelay();
         }
     }
@@ -237,18 +243,34 @@ extends Module {
     private void tryRotateAndOpen(BlockPos blockPos, Direction direction) {
         long now = System.currentTimeMillis();
         if (this.openStatus == Steps.IDLE || now - this.lastOpenTime > 1000L) {
+            boolean opened;
             if (direction == null) {
-                HeBlockUtils.open(blockPos);
+                // open 找不到可點擊面時返回 false(例如玩家被伺服器拉回至無法點到容器的位置)
+                opened = HeBlockUtils.open(blockPos);
             } else {
                 HeBlockUtils.open(blockPos, direction);
+                opened = true;
             }
             this.openStatus = Steps.OPENING;
             this.lastOpenTime = now;
             this.lastBlockPos = new BlockPos((Vec3i)blockPos);
+            if (!opened) {
+                ++this.openFailCount;
+                if (this.openFailCount >= 5) {
+                    this.openFailCount = 0;
+                    this.onOpenContainerStuck(blockPos);
+                }
+            } else {
+                this.openFailCount = 0;
+            }
         } else {
             this.warning("打开没有反应...", new Object[0]);
         }
         this.setDelay();
+    }
+
+    // 開容器連續失敗(如被伺服器拉回至無法打開容器的位置)時的回呼; 預設不做任何事, 由子類覆寫決定如何回應(例如重新尋路回目標點)
+    protected void onOpenContainerStuck(BlockPos blockPos) {
     }
 
     protected void rotateAndOpenWithOffset(BlockPos blockPos, Direction direction) {
