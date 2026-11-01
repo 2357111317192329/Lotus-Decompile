@@ -1,35 +1,5 @@
-/*
- * Decompiled with CFR 0.152.
- * 
- * Could not load the following classes:
- *  it.unimi.dsi.fastutil.objects.Object2IntMap$Entry
- *  net.minecraft.item.ItemStack
- *  net.minecraft.enchantment.Enchantment
- *  net.minecraft.enchantment.EnchantmentHelper
- *  net.minecraft.client.MinecraftClient
- *  net.minecraft.registry.RegistryKey
- *  net.minecraft.registry.entry.RegistryEntry
- *  net.minecraft.registry.RegistryKeys
- *  net.minecraft.component.type.ItemEnchantmentsComponent
- *  net.minecraft.component.DataComponentTypes
- *  */
 package com.xiaohe66.mc.meteor.lotus.util;
 
-
-import com.xiaohe66.mc.meteor.lotus.util.enchantment.EnchantmentNode;
-import com.xiaohe66.mc.meteor.lotus.util.enchantment.impl.EnchantmentBookNode;
-import com.xiaohe66.mc.meteor.lotus.util.enchantment.impl.EnchantmentEquipNode;
-import com.xiaohe66.mc.meteor.lotus.util.enchantment.impl.EnchantmentMargeNode;
-import it.unimi.dsi.fastutil.objects.Object2IntMap;
-import java.util.Collections;
-import java.util.HashMap;
-import java.util.HashSet;
-import java.util.LinkedList;
-import java.util.List;
-import java.util.Map;
-import java.util.Optional;
-import java.util.Set;
-import java.util.stream.Collectors;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.component.DataComponentTypes;
 import net.minecraft.component.type.ItemEnchantmentsComponent;
@@ -39,188 +9,230 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.registry.RegistryKey;
 import net.minecraft.registry.RegistryKeys;
 import net.minecraft.registry.entry.RegistryEntry;
+import com.xiaohe66.mc.meteor.lotus.util.enchantment.EnchantmentNode;
+import com.xiaohe66.mc.meteor.lotus.util.enchantment.impl.EnchantmentBookNode;
+import com.xiaohe66.mc.meteor.lotus.util.enchantment.impl.EnchantmentEquipNode;
+import com.xiaohe66.mc.meteor.lotus.util.enchantment.impl.EnchantmentMargeNode;
+import it.unimi.dsi.fastutil.objects.Object2IntMap.Entry;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedList;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
+import java.util.Map;
 
 public class EnchantmentUtils {
-    public static final MinecraftClient mc = MinecraftClient.getInstance();
+   public static final MinecraftClient mc = MinecraftClient.getInstance();
 
-    private EnchantmentUtils() {
-    }
+   private EnchantmentUtils() {
+   }
 
-    public static Set<RegistryKey<Enchantment>> getEnchantment(ItemStack itemStack) {
-        return EnchantmentUtils.getEnchantment(itemStack, false);
-    }
+   public static Set<RegistryKey<Enchantment>> getEnchantment(ItemStack var0) {
+      return getEnchantment(var0, false);
+   }
 
-    public static Set<RegistryKey<Enchantment>> getEnchantment(ItemStack itemStack, boolean isMaxLevel) {
-        ItemEnchantmentsComponent enchantments = EnchantmentHelper.getEnchantments((ItemStack)itemStack);
-        if (enchantments.isEmpty()) {
-            return Collections.emptySet();
-        }
-        Set<RegistryKey<Enchantment>> list = new HashSet<RegistryKey<Enchantment>>(enchantments.getSize());
-        for (Object2IntMap.Entry<RegistryEntry<Enchantment>> entry : enchantments.getEnchantmentEntries()) {
-            RegistryEntry<Enchantment> registryEntry = (RegistryEntry<Enchantment>)entry.getKey();
-            Optional<RegistryKey<Enchantment>> enchantmentKeyOptional = registryEntry.getKey();
-            if (!enchantmentKeyOptional.isPresent() || isMaxLevel && entry.getIntValue() < ((Enchantment)registryEntry.value()).getMaxLevel()) continue;
-            list.add((RegistryKey<Enchantment>)((RegistryKey)enchantmentKeyOptional.get()));
-        }
-        return list;
-    }
+   public static Set<RegistryKey<Enchantment>> getEnchantment(ItemStack itemStack, boolean isMaxLevel) {
+      ItemEnchantmentsComponent var2 = EnchantmentHelper.getEnchantments(itemStack);
+      if (var2.isEmpty()) {
+         return Collections.emptySet();
+      }
 
-    public static RegistryKey<Enchantment> getEnchantmentOne(ItemStack itemStack) {
-        ItemEnchantmentsComponent enchantments = EnchantmentHelper.getEnchantments((ItemStack)itemStack);
-        for (Object2IntMap.Entry<RegistryEntry<Enchantment>> enchantmentEntry : enchantments.getEnchantmentEntries()) {
-            RegistryEntry<Enchantment> registryEntry = (RegistryEntry<Enchantment>)enchantmentEntry.getKey();
-            Optional<RegistryKey<Enchantment>> enchantmentKeyOptional = registryEntry.getKey();
-            if (!enchantmentKeyOptional.isPresent()) continue;
-            RegistryKey<Enchantment> enchantmentRegistryKey = (RegistryKey<Enchantment>)enchantmentKeyOptional.get();
-            Enchantment enchantment = (Enchantment)registryEntry.value();
-            if (enchantmentEntry.getIntValue() != enchantment.getMaxLevel()) continue;
-            return enchantmentRegistryKey;
-        }
-        return null;
-    }
+      Set var3 = new HashSet(var2.getSize());
 
-    public static boolean existAll(List<RegistryKey<Enchantment>> needEnchantmentList, ItemStack itemStack) {
-        Set<RegistryKey<Enchantment>> existSet = EnchantmentUtils.getEnchantment(itemStack);
-        return EnchantmentUtils.existAll(needEnchantmentList, existSet);
-    }
+      for (Entry var5 : var2.getEnchantmentEntries()) {
+         RegistryEntry var6 = (RegistryEntry)var5.getKey();
+         Optional var7 = var6.getKey();
+         if (var7.isPresent() && (!isMaxLevel || var5.getIntValue() >= ((Enchantment)var6.value()).getMaxLevel())) {
+            var3.add((RegistryKey)var7.get());
+         }
+      }
 
-    public static boolean existAll(List<RegistryKey<Enchantment>> needEnchantmentList, Set<RegistryKey<Enchantment>> checkSet) {
-        for (RegistryKey<Enchantment> registryKey : needEnchantmentList) {
-            if (checkSet.contains(registryKey)) continue;
+      return var3;
+   }
+
+   public static RegistryKey<Enchantment> getEnchantmentOne(ItemStack itemStack) {
+      ItemEnchantmentsComponent var1 = EnchantmentHelper.getEnchantments(itemStack);
+
+      for (Entry var3 : var1.getEnchantmentEntries()) {
+         RegistryEntry var4 = (RegistryEntry)var3.getKey();
+         Optional var5 = var4.getKey();
+         if (var5.isPresent()) {
+            RegistryKey var6 = (RegistryKey)var5.get();
+            Enchantment var7 = (Enchantment)var4.value();
+            if (var3.getIntValue() == var7.getMaxLevel()) {
+               return var6;
+            }
+         }
+      }
+
+      return null;
+   }
+
+   public static boolean existAll(List<RegistryKey<Enchantment>> var0, ItemStack var1) {
+      Set var2 = getEnchantment(var1);
+      return existAll(var0, var2);
+   }
+
+   public static boolean existAll(List<RegistryKey<Enchantment>> needEnchantmentList, Set<RegistryKey<Enchantment>> checkSet) {
+      for (RegistryKey var3 : needEnchantmentList) {
+         if (!checkSet.contains(var3)) {
             return false;
-        }
-        return true;
-    }
+         }
+      }
 
-    public static EnchantmentMargeNode bestStepSimple(ItemStack equipItemStack, Set<RegistryKey<Enchantment>> missEnchantmentSet) {
-        EnchantmentNode node = EnchantmentUtils.bestStep(equipItemStack, missEnchantmentSet);
-        while (node instanceof EnchantmentMargeNode) {
-            EnchantmentMargeNode margeNode = (EnchantmentMargeNode)node;
-            if (margeNode.getLeft() instanceof EnchantmentEquipNode equipNode) {
-                return margeNode;
+      return true;
+   }
+
+   public static EnchantmentMargeNode bestStepSimple(ItemStack equipItemStack, Set<RegistryKey<Enchantment>> missEnchantmentSet) {
+      EnchantmentNode var2 = bestStep(equipItemStack, missEnchantmentSet);
+
+      while (var2 instanceof EnchantmentMargeNode) {
+         EnchantmentMargeNode var3 = (EnchantmentMargeNode)var2;
+         if (var3.getLeft() instanceof EnchantmentEquipNode var4) {
+            return var3;
+         }
+
+         var2 = var3.getLeft();
+      }
+
+      throw new IllegalStateException("不应该运行到这里");
+   }
+
+   public static EnchantmentNode bestStep(ItemStack equipItemStack, Set<RegistryKey<Enchantment>> missEnchantmentSet) {
+      EnchantmentEquipNode var2 = new EnchantmentEquipNode(equipItemStack);
+      Set var3 = missEnchantmentSet.stream().map(EnchantmentBookNode::new).collect(Collectors.toSet());
+      return bestStep(var2, var3);
+   }
+
+   public static EnchantmentNode bestStep(EnchantmentNode var0, Set<EnchantmentNode> var1) {
+      return bestStep(var0, var1, false);
+   }
+
+   public static EnchantmentNode bestStep(EnchantmentNode var0, Set<EnchantmentNode> var1, boolean var2) {
+      if (var1.isEmpty()) {
+         return null;
+      }
+
+      List var3 = new LinkedList(var1);
+      var3.sort(null);
+      Map<Integer, List<EnchantmentNode>> var4 = new HashMap<>();
+      var4.put(0, var3);
+      int var5 = var3.size();
+      EnchantmentNode var6 = var0;
+
+      while (var5 > 0) {
+         List var7 = var4.computeIfAbsent(var6.getRepairCost(), key -> new LinkedList());
+         if (!var7.isEmpty()) {
+            EnchantmentNode var16 = (EnchantmentNode)var7.removeFirst();
+            var6 = new EnchantmentMargeNode(var6, var16);
+            var5--;
+            if (var2) {
+               return var6;
             }
-            node = margeNode.getLeft();
-        }
-        throw new IllegalStateException("不应该运行到这里");
-    }
+         } else {
+            int var8 = 0;
 
-    public static EnchantmentNode bestStep(ItemStack equipItemStack, Set<RegistryKey<Enchantment>> missEnchantmentSet) {
-        EnchantmentEquipNode equipNode = new EnchantmentEquipNode(equipItemStack);
-        Set<EnchantmentNode> bookNodeSet = missEnchantmentSet.stream().map(EnchantmentBookNode::new).collect(Collectors.toSet());
-        return EnchantmentUtils.bestStep(equipNode, bookNodeSet);
-    }
+            for (int var9 = 0; var9 < var6.getRepairCost(); var9++) {
+               List var10 = var4.computeIfAbsent(var9, key -> new LinkedList());
+               List var11 = var4.computeIfAbsent(var6.getRepairCost(), key -> new LinkedList());
 
-    public static EnchantmentNode bestStep(EnchantmentNode originEquipNode, Set<EnchantmentNode> bookNodeSet) {
-        return EnchantmentUtils.bestStep(originEquipNode, bookNodeSet, false);
-    }
+               while (var10.size() >= 2) {
+                  EnchantmentNode var12 = (EnchantmentNode)var10.removeFirst();
+                  EnchantmentNode var13 = (EnchantmentNode)var10.removeLast();
+                  EnchantmentMargeNode var14 = new EnchantmentMargeNode(var12, var13);
+                  var8++;
+                  var11.add(var14);
+               }
 
-    public static EnchantmentNode bestStep(EnchantmentNode originEquipNode, Set<EnchantmentNode> bookNodeSet, boolean fast) {
-        List<EnchantmentNode> lessGroup;
-        if (bookNodeSet.isEmpty()) {
-            return null;
-        }
-        List<EnchantmentNode> bookList = new LinkedList<EnchantmentNode>(bookNodeSet);
-        bookList.sort(null);
-        Map<Integer, List<EnchantmentNode>> groups = new HashMap<Integer, List<EnchantmentNode>>();
-        groups.put(0, bookList);
-        int sup = bookList.size();
-        EnchantmentNode equipNode = originEquipNode;
-        while (sup > 0) {
-            List<EnchantmentNode> group = groups.computeIfAbsent(equipNode.getRepairCost(), k -> new LinkedList());
-            if (!group.isEmpty()) {
-                EnchantmentNode right = group.removeFirst();
-                equipNode = new EnchantmentMargeNode(equipNode, right);
-                --sup;
-                if (!fast) continue;
-                return equipNode;
+               var11.sort(null);
             }
-            int margeQty = 0;
-            for (int i = 0; i < equipNode.getRepairCost(); ++i) {
-                lessGroup = groups.computeIfAbsent(i, k -> new LinkedList());
-                List<EnchantmentNode> nextGroup = groups.computeIfAbsent(equipNode.getRepairCost(), k -> new LinkedList());
-                while (lessGroup.size() >= 2) {
-                    EnchantmentNode left = lessGroup.removeFirst();
-                    EnchantmentNode right = lessGroup.removeLast();
-                    EnchantmentMargeNode newNode = new EnchantmentMargeNode(left, right);
-                    ++margeQty;
-                    nextGroup.add(newNode);
-                }
-                nextGroup.sort(null);
+
+            if (var8 <= 0) {
+               break;
             }
-            if (margeQty <= 0) break;
-            sup -= margeQty;
-        }
-        EnchantmentNode right = null;
-        int repairCost = 0;
-        while (sup > 1 && repairCost < 10) {
-            List<EnchantmentNode> group = groups.get(repairCost);
-            while (!group.isEmpty()) {
-                if (right == null) {
-                    right = group.removeLast();
-                    continue;
-                }
-                EnchantmentNode left = group.removeFirst();
-                right = new EnchantmentMargeNode(left, right);
-                --sup;
+
+            var5 -= var8;
+         }
+      }
+
+      int var15 = 0;
+      EnchantmentNode var17 = null;
+
+      while (var5 > 1 && var15 < 10) {
+         List var18 = (List)var4.get(var15);
+
+         while (!var18.isEmpty()) {
+            if (var17 == null) {
+               var17 = (EnchantmentNode)var18.removeLast();
+            } else {
+               EnchantmentNode var20 = (EnchantmentNode)var18.removeFirst();
+               var17 = new EnchantmentMargeNode(var20, var17);
+               var5--;
             }
-            ++repairCost;
-        }
-        if (sup > 0) {
-            if (right == null) {
-                for (Map.Entry<Integer, List<EnchantmentNode>> entry : groups.entrySet()) {
-                    if (((List)entry.getValue()).isEmpty()) continue;
-                    right = (EnchantmentNode)((List)entry.getValue()).removeFirst();
-                    break;
-                }
-                if (right == null) {
-                    throw new IllegalStateException("未知状态");
-                }
+         }
+
+         var15++;
+      }
+
+      if (var5 > 0) {
+         if (var17 == null) {
+            for (java.util.Map.Entry var21 : var4.entrySet()) {
+               if (!((List)var21.getValue()).isEmpty()) {
+                  var17 = (EnchantmentNode)((List)var21.getValue()).removeFirst();
+                  break;
+               }
             }
-            equipNode = new EnchantmentMargeNode(equipNode, right);
-        }
-        return equipNode;
-    }
 
-    public static int getRepairCost(ItemStack itemStack) {
-        return (Integer)itemStack.getOrDefault(DataComponentTypes.REPAIR_COST, 0);
-    }
+            if (var17 == null) {
+               throw new IllegalStateException("未知状态");
+            }
+         }
 
-    public static int getAnvilCost(RegistryKey<Enchantment> registryKey) {
-        return EnchantmentUtils.getEnchantmentInstance(registryKey).map(Enchantment::getAnvilCost).orElseThrow();
-    }
+         var6 = new EnchantmentMargeNode(var6, var17);
+      }
 
-    public static int getMaxLevel(RegistryKey<Enchantment> registryKey) {
-        return EnchantmentUtils.getEnchantmentInstance(registryKey).map(Enchantment::getMaxLevel).orElseThrow();
-    }
+      return var6;
+   }
 
-    public static int getCost(RegistryKey<Enchantment> registryKey) {
-        Enchantment enchantment = EnchantmentUtils.getEnchantmentInstance(registryKey).orElseThrow();
-        return Math.max(1, enchantment.getAnvilCost() / 2) * enchantment.getMaxLevel();
-    }
+   public static int getRepairCost(ItemStack itemStack) {
+      return (Integer)itemStack.getOrDefault(DataComponentTypes.REPAIR_COST, 0);
+   }
 
-    public static int getCost(Set<RegistryKey<Enchantment>> enchantments) {
-        int total = 0;
-        for (RegistryKey<Enchantment> enchantment : enchantments) {
-            total += getCost(enchantment);
-        }
-        return total;
-    }
+   public static int getAnvilCost(RegistryKey<Enchantment> registryKey) {
+      return getEnchantmentInstance(registryKey).<Integer>map(Enchantment::getAnvilCost).orElseThrow();
+   }
 
-    public static Optional<Enchantment> getEnchantmentInstance(RegistryKey<Enchantment> registryKey) {
-        return mc.world.getRegistryManager().getOptional(RegistryKeys.ENCHANTMENT).map(item -> (Enchantment)item.get(registryKey));
-    }
+   public static int getMaxLevel(RegistryKey<Enchantment> registryKey) {
+      return getEnchantmentInstance(registryKey).<Integer>map(Enchantment::getMaxLevel).orElseThrow();
+   }
 
-    public static int penaltyToWork(int penalty) {
-        if (penalty <= 0) {
-            return 0;
-        }
-        return 32 - Integer.numberOfLeadingZeros(penalty);
-    }
+   public static int getCost(RegistryKey<Enchantment> registryKey) {
+      Enchantment var1 = getEnchantmentInstance(registryKey).orElseThrow();
+      return Math.max(1, var1.getAnvilCost() / 2) * var1.getMaxLevel();
+   }
 
-    public static int workToPenalty(int work) {
-        if (work <= 0) {
-            return 0;
-        }
-        return (1 << work) - 1;
-    }
+   public static int getCost(Set<RegistryKey<Enchantment>> var0) {
+      int var1 = 0;
+
+      for (RegistryKey var3 : var0) {
+         var1 += getCost(var3);
+      }
+
+      return var1;
+   }
+
+   public static Optional<Enchantment> getEnchantmentInstance(RegistryKey<Enchantment> registryKey) {
+      return mc.world.getRegistryManager().getOptional(RegistryKeys.ENCHANTMENT).map(var1 -> (Enchantment)var1.get(registryKey));
+   }
+
+   public static int penaltyToWork(int penalty) {
+      return penalty <= 0 ? 0 : 32 - Integer.numberOfLeadingZeros(penalty);
+   }
+
+   public static int workToPenalty(int work) {
+      return work <= 0 ? 0 : (1 << work) - 1;
+   }
 }

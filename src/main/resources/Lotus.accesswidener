@@ -1,10 +1,10 @@
-accessWidener	v2	named
-accessible	class	net/minecraft/world/chunk/PalettedContainer$Data
-accessible	field		net/minecraft/world/chunk/PalettedContainer	data	Lnet/minecraft/world/chunk/PalettedContainer$Data;
-accessible	field		net/minecraft/block/spawner/MobSpawnerLogic 	spawnDelay	I
-accessible	field		net/minecraft/block/spawner/MobSpawnerLogic 	spawnEntry	Lnet/minecraft/block/spawner/MobSpawnerEntry;
-accessible	field		net/minecraft/client/world/ClientChunkManager	chunks	Lnet/minecraft/client/world/ClientChunkManager$ClientChunkMap;
-accessible	field		net/minecraft/client/world/ClientChunkManager$ClientChunkMap	chunks	Ljava/util/concurrent/atomic/AtomicReferenceArray;
-accessible	field		net/minecraft/client/world/ClientWorld		pendingUpdateManager	Lnet/minecraft/client/network/PendingUpdateManager;
-accessible	field		net/minecraft/client/gui/screen/ingame/AnvilScreen		nameField	Lnet/minecraft/client/gui/widget/TextFieldWidget;
-accessible	method	net/minecraft/client/world/ClientWorld 	getEntityLookup	()Lnet/minecraft/world/entity/EntityLookup;
+accessWidener	v2	intermediary
+accessible	class	net/minecraft/class_2841$class_6561
+accessible	field	net/minecraft/class_2841	field_34560	Lnet/minecraft/class_2841$class_6561;
+accessible	field	net/minecraft/class_1917	field_9154	I
+accessible	field	net/minecraft/class_1917	field_9155	Lnet/minecraft/class_1952;
+accessible	field	net/minecraft/class_631	field_16246	Lnet/minecraft/class_631$class_3681;
+accessible	field	net/minecraft/class_631$class_3681	field_16251	Ljava/util/concurrent/atomic/AtomicReferenceArray;
+accessible	field	net/minecraft/class_638	field_37951	Lnet/minecraft/class_7202;
+accessible	field	net/minecraft/class_471	field_2821	Lnet/minecraft/class_342;
+accessible	method	net/minecraft/class_638	method_31592	()Lnet/minecraft/class_5577;

@@ -1,416 +1,362 @@
-/*
- * Decompiled with CFR 0.152.
- * 
- * Could not load the following classes:
- *  meteordevelopment.meteorclient.events.render.Render3DEvent
- *  meteordevelopment.meteorclient.settings.BlockPosSetting$Builder
- *  meteordevelopment.meteorclient.settings.BoolSetting$Builder
- *  meteordevelopment.meteorclient.settings.DoubleSetting$Builder
- *  meteordevelopment.meteorclient.settings.EnumSetting$Builder
- *  meteordevelopment.meteorclient.settings.IntSetting$Builder
- *  meteordevelopment.meteorclient.settings.Setting
- *  meteordevelopment.meteorclient.settings.SettingGroup
- *  meteordevelopment.meteorclient.utils.player.InvUtils
- *  meteordevelopment.meteorclient.utils.render.color.Color
- *  meteordevelopment.orbit.EventHandler
- *  net.minecraft.entity.Entity
- *  net.minecraft.entity.EquipmentSlot
- *  net.minecraft.item.ItemStack
- *  net.minecraft.item.Items
- *  net.minecraft.world.GameMode
- *  net.minecraft.util.math.BlockPos
- *  net.minecraft.network.packet.Packet
- *  net.minecraft.network.packet.c2s.play.ClientCommandC2SPacket
- *  net.minecraft.network.packet.c2s.play.ClientCommandC2SPacket$Mode
- *  net.minecraft.client.network.ServerInfo
- */
 package com.xiaohe66.mc.meteor.lotus.modules;
 
-import com.xiaohe66.mc.meteor.lotus.modules.step.Steps;
-import com.xiaohe66.mc.meteor.lotus.util.LotusUtils;
-import com.xiaohe66.mc.meteor.lotus.modules.StepModule;
+import net.minecraft.entity.EquipmentSlot;
+import net.minecraft.item.ItemStack;
+import net.minecraft.item.Items;
+import net.minecraft.network.packet.c2s.play.ClientCommandC2SPacket;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.world.GameMode;
 import com.xiaohe66.mc.meteor.lotus.modules.spiral.MosquitoCoilData;
 import com.xiaohe66.mc.meteor.lotus.modules.spiral.MosquitoCoilStateManager;
 import com.xiaohe66.mc.meteor.lotus.modules.spiral.Pitch40Controller;
 import com.xiaohe66.mc.meteor.lotus.modules.spiral.SpiralNavigator;
-
+import com.xiaohe66.mc.meteor.lotus.modules.step.Steps;
+import com.xiaohe66.mc.meteor.lotus.util.LotusUtils;
 import com.xiaohe66.mc.meteor.lotus.util.TaskUtils;
 import java.util.concurrent.TimeUnit;
 import meteordevelopment.meteorclient.events.render.Render3DEvent;
-import meteordevelopment.meteorclient.settings.BlockPosSetting;
-import meteordevelopment.meteorclient.settings.BoolSetting;
-import meteordevelopment.meteorclient.settings.DoubleSetting;
-import meteordevelopment.meteorclient.settings.EnumSetting;
-import meteordevelopment.meteorclient.settings.IntSetting;
 import meteordevelopment.meteorclient.settings.Setting;
 import meteordevelopment.meteorclient.settings.SettingGroup;
+import meteordevelopment.meteorclient.settings.BlockPosSetting.Builder;
 import meteordevelopment.meteorclient.utils.player.InvUtils;
 import meteordevelopment.meteorclient.utils.render.color.Color;
 import meteordevelopment.orbit.EventHandler;
-import net.minecraft.client.network.ServerInfo;
-import net.minecraft.entity.Entity;
-import net.minecraft.entity.EquipmentSlot;
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.Items;
-import net.minecraft.network.packet.Packet;
-import net.minecraft.network.packet.c2s.play.ClientCommandC2SPacket;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.world.GameMode;
 
 public class MosquitoCoilScan extends StepModule {
-    public final Setting<BlockPos> center = sgGeneral.add(new BlockPosSetting.Builder()
-        .name("中心坐标")
-        .description("螺旋线中心点，仅使用 X 和 Z 坐标，Y 坐标无效")
-        .defaultValue(new BlockPos(0, 0, 0))
-        .build());
-    public final Setting<Integer> spiralSpacing = sgGeneral.add(new IntSetting.Builder()
-        .name("螺距")
-        .description("每完整旋转一圈半径增加的量（区块）")
-        .defaultValue(64)
-        .min(10)
-        .sliderMax(640)
-        .build());
-    public final Setting<Integer> heightRange = sgGeneral.add(new IntSetting.Builder()
-        .name("高度范围")
-        .description("飞行高度范围（上限 - 范围 = 下限）")
-        .defaultValue(40)
-        .min(40)
-        .sliderMax(80)
-        .build());
-    public final Setting<Integer> minHeight = sgGeneral.add(new IntSetting.Builder()
-        .name("高度下限")
-        .description("允许下降的最低高度，低于此时会用烟花恢复高度")
-        .defaultValue(320)
-        .min(1)
-        .sliderMax(1024)
-        .build());
-    public final Setting<Boolean> clockwise = sgGeneral.add(new BoolSetting.Builder()
-        .name("顺时针")
-        .description("true=顺时针，false=逆时针")
-        .defaultValue(true)
-        .build());
-    public final Setting<Boolean> autoReplaceElytra = sgGeneral.add(new BoolSetting.Builder()
-        .name("自动更换鞘翅")
-        .description("鞘翅耐久过低时自动从背包更换")
-        .defaultValue(true)
-        .build());
-    public final Setting<Boolean> autoFly = sgGeneral.add(new BoolSetting.Builder()
-        .name("自动飞行")
-        .description("开启后才会执行 Pitch40 自动飞行控制")
-        .defaultValue(true)
-        .build());
-    public final Setting<Integer> maxRenderLength = sgGeneral.add(new IntSetting.Builder()
-        .name("最大渲染长度")
-        .description("螺旋线最多渲染多少长度（块），0=无限制。超出后只保留当前位置附近")
-        .defaultValue(2048)
-        .min(512)
-        .sliderMax(4096)
-        .build());
-    public final Setting<MosquitoCoilScanMode> serverIdentifierMode = sgGeneral.add(new EnumSetting.Builder<MosquitoCoilScanMode>()
-        .name("服务器标识方式")
-        .description("保存数据时, 文件夹的命名方式")
-        .defaultValue(MosquitoCoilScanMode.服务器地址)
-        .build());
-    private final SettingGroup sgControl = settings.createGroup("控制");
-    public final Setting<Double> turnSensitivity = sgControl.add(new DoubleSetting.Builder()
-        .name("转向灵敏度")
-        .description("每 tick 最大转向角度，值越大转弯越灵敏（°/tick）")
-        .defaultValue(10.0)
-        .min(0.0)
-        .sliderMax(180.0)
-        .build());
-    public final Setting<Double> lookaheadDistance = sgControl.add(new DoubleSetting.Builder()
-        .name("前瞻距离")
-        .description("飞行路径跟踪的提前距离（块），值越大飞行越平滑")
-        .defaultValue(6.0)
-        .min(1.0)
-        .sliderMax(32.0)
-        .build());
-    private static final int UNUSED_CONSTANT = 2;
-    private final SpiralNavigator navigator;
-    private final Pitch40Controller pitchController;
-    private MosquitoCoilData scanData;
-    private boolean started;
-    private long lastElytraReplaceTime;
-    private long lastGlidePacketTime;
-    private long lastSaveTime;
+   private final SettingGroup sgGeneral = this.settings.getDefaultGroup();
+   public final Setting<BlockPos> center = this.sgGeneral
+      .add(new Builder().name("中心坐标").description("螺旋线中心点，仅使用 X 和 Z 坐标，Y 坐标无效").defaultValue(new BlockPos(0, 0, 0)).build());
+   public final Setting<Integer> spiralSpacing = this.sgGeneral
+      .add(
+         new meteordevelopment.meteorclient.settings.IntSetting.Builder()
+            .name("螺距")
+            .description("每完整旋转一圈半径增加的量（区块）")
+            .defaultValue(64)
+            .min(10)
+            .sliderMax(640)
+            .build()
+      );
+   public final Setting<Integer> heightRange = this.sgGeneral
+      .add(
+         new meteordevelopment.meteorclient.settings.IntSetting.Builder()
+            .name("高度范围")
+            .description("飞行高度范围（上限 - 范围 = 下限）")
+            .defaultValue(40)
+            .min(40)
+            .sliderMax(80)
+            .build()
+      );
+   public final Setting<Integer> minHeight = this.sgGeneral
+      .add(
+         new meteordevelopment.meteorclient.settings.IntSetting.Builder()
+            .name("高度下限")
+            .description("允许下降的最低高度，低于此时会用烟花恢复高度")
+            .defaultValue(320)
+            .min(1)
+            .sliderMax(1024)
+            .build()
+      );
+   public final Setting<Boolean> clockwise = this.sgGeneral
+      .add(new meteordevelopment.meteorclient.settings.BoolSetting.Builder().name("顺时针").description("true=顺时针，false=逆时针").defaultValue(true).build());
+   public final Setting<Boolean> autoReplaceElytra = this.sgGeneral
+      .add(new meteordevelopment.meteorclient.settings.BoolSetting.Builder().name("自动更换鞘翅").description("鞘翅耐久过低时自动从背包更换").defaultValue(true).build());
+   public final Setting<Boolean> autoFly = this.sgGeneral
+      .add(new meteordevelopment.meteorclient.settings.BoolSetting.Builder().name("自动飞行").description("开启后才会执行 Pitch40 自动飞行控制").defaultValue(true).build());
+   public final Setting<Integer> maxRenderLength = this.sgGeneral
+      .add(
+         new meteordevelopment.meteorclient.settings.IntSetting.Builder()
+            .name("最大渲染长度")
+            .description("螺旋线最多渲染多少长度（块），0=无限制。超出后只保留当前位置附近")
+            .defaultValue(2048)
+            .min(512)
+            .sliderMax(4096)
+            .build()
+      );
+   private final SettingGroup sgControl = this.settings.createGroup("控制");
+   public final Setting<Double> turnSensitivity = this.sgControl
+      .add(
+         new meteordevelopment.meteorclient.settings.DoubleSetting.Builder()
+            .name("转向灵敏度")
+            .description("每 tick 最大转向角度，值越大转弯越灵敏（°/tick）")
+            .defaultValue(10.0)
+            .min(0.0)
+            .sliderMax(180.0)
+            .build()
+      );
+   public final Setting<Double> lookaheadDistance = this.sgControl
+      .add(
+         new meteordevelopment.meteorclient.settings.DoubleSetting.Builder()
+            .name("前瞻距离")
+            .description("飞行路径跟踪的提前距离（块），值越大飞行越平滑")
+            .defaultValue(6.0)
+            .min(1.0)
+            .sliderMax(32.0)
+            .build()
+      );
+   private static final int UNUSED_CONSTANT = 2;
+   private final SpiralNavigator navigator;
+   private final Pitch40Controller pitchController;
+   private MosquitoCoilData scanData;
+   private boolean started;
+   private long lastElytraReplaceTime;
+   private long lastGlidePacketTime;
+   private long lastSaveTime = 0L;
 
-    public MosquitoCoilScan() {
-        super("H螺旋扫图", "以阿基米德螺旋线方式自动使用Pitch40鞘翅飞行扫描地图。核心算法源于<Wandelion>的 MilkyAddon 中的 SpiralFlight。哞~");
-        this.lastSaveTime = 0L;
-        this.navigator = new SpiralNavigator(this);
-        this.pitchController = new Pitch40Controller(this);
-        this.addStep(Steps.MOVEMENT, this::onMovement);
-        this.addStep(Steps.FLY, this::onFly);
-    }
+   public MosquitoCoilScan() {
+      super("H螺旋扫图", "以阿基米德螺旋线方式自动使用Pitch40鞘翅飞行扫描地图。核心算法源于<Wandelion>的 MilkyAddon 中的 SpiralFlight。哞~");
+      this.navigator = new SpiralNavigator(this);
+      this.pitchController = new Pitch40Controller(this);
+      this.addStep(Steps.NEXT, this::onMovement);
+      this.addStep(Steps.FLY, this::onFly);
+   }
 
-    public void onActivate() {
-        if (!this.isReady()) {
-            return;
-        }
-        LotusUtils.enableFreeLook();
-        this.delayedStart();
-    }
+   @Override
+   public void onActivate() {
+      if (this.isReady()) {
+         LotusUtils.enableFreeLook();
+         this.delayedStart();
+      }
+   }
 
-    protected void delayedStart() {
-        this.stopTask();
-        GameMode gameMode = this.mc.interactionManager.getCurrentGameMode();
-        if (gameMode == GameMode.SPECTATOR || gameMode == GameMode.ADVENTURE) {
-            return;
-        }
-        this.delayTask = TaskUtils.run(() -> {
+   protected void delayedStart() {
+      this.stopTask();
+      GameMode var1 = this.mc.interactionManager.getCurrentGameMode();
+      if (var1 != GameMode.SPECTATOR && var1 != GameMode.ADVENTURE) {
+         this.delayTask = TaskUtils.run(() -> {
             this.delayTask = null;
             if (this.started) {
-                this.warning("启动", new Object[0]);
-                this.step = Steps.MOVEMENT;
+               this.warning("启动");
+               this.step = Steps.NEXT;
             } else {
-                this.warning("延迟启动", new Object[0]);
-                this.delayedStart();
+               this.warning("延迟启动");
+               this.delayedStart();
             }
-        }, 1000L, TimeUnit.MILLISECONDS);
-    }
+         }, 1000L, TimeUnit.MILLISECONDS);
+      }
+   }
 
-    private void onMovement() {
-        boolean falling;
-        if (!this.autoFly.get()) {
-            this.warning("已开启无动力模式", new Object[0]);
-            this.startFlying();
-            return;
-        }
-        ItemStack chestStack = this.mc.player.getEquippedStack(EquipmentSlot.CHEST);
-        if (chestStack.getItem() != Items.ELYTRA) {
-            return;
-        }
-        if (this.mc.player.isOnGround()) {
-            this.mc.options.jumpKey.setPressed(true);
-            return;
-        }
-        this.mc.options.jumpKey.setPressed(false);
-        if (!this.mc.player.isGliding()) {
-            if (this.mc.player.fallDistance <= 0.0) {
-                return;
-            }
-            long now = System.currentTimeMillis();
-            if (now - this.lastGlidePacketTime > 500L) {
-                this.lastGlidePacketTime = now;
-                this.mc.getNetworkHandler().sendPacket((Packet)new ClientCommandC2SPacket((Entity)this.mc.player, ClientCommandC2SPacket.Mode.START_FALL_FLYING));
-            }
-            return;
-        }
-        this.mc.player.setPitch(-80.0f);
-        boolean falling2 = falling = this.mc.player.getVelocity().y < 1.0;
-        if (falling) {
-            if (this.mc.player.getY() < (double)(this.minHeight.get() + this.heightRange.get())) {
-                this.pitchController.launchFirework();
+   private void onMovement() {
+      if (!this.autoFly.get()) {
+         this.warning("已开启无动力模式");
+         this.startFlying();
+      } else {
+         ItemStack var1 = this.mc.player.getEquippedStack(EquipmentSlot.CHEST);
+         if (var1.getItem() == Items.ELYTRA) {
+            if (this.mc.player.isOnGround()) {
+               this.mc.options.jumpKey.setPressed(true);
             } else {
-                this.lastSaveTime = System.currentTimeMillis();
-                if (this.mc.player.isGliding()) {
-                    this.startFlying();
-                    this.warning("起飞完毕", new Object[0]);
-                }
+               this.mc.options.jumpKey.setPressed(false);
+               if (!this.mc.player.isGliding()) {
+                  if (!(this.mc.player.fallDistance <= 0.0)) {
+                     long var4 = System.currentTimeMillis();
+                     if (var4 - this.lastGlidePacketTime > 500L) {
+                        this.lastGlidePacketTime = var4;
+                        this.mc.getNetworkHandler().sendPacket(new ClientCommandC2SPacket(this.mc.player, ClientCommandC2SPacket.Mode.START_FALL_FLYING));
+                     }
+                  }
+               } else {
+                  this.mc.player.setPitch(-80.0F);
+                  boolean var2 = this.mc.player.getVelocity().y < 1.0;
+                  if (var2) {
+                     if (this.mc.player.getY() < this.minHeight.get() + this.heightRange.get()) {
+                        this.pitchController.launchFirework();
+                     } else {
+                        this.lastSaveTime = System.currentTimeMillis();
+                        if (this.mc.player.isGliding()) {
+                           this.startFlying();
+                           this.warning("起飞完毕");
+                        }
+                     }
+                  }
+               }
             }
-        }
-    }
+         }
+      }
+   }
 
-    private void startFlying() {
-        BlockPos centerPos;
-        this.navigator.reset(this.center.get().getX(), this.center.get().getZ(), this.spiralSpacing.get() * 16, this.clockwise.get());
-        if (this.scanData != null && this.scanData.centerX == (centerPos = this.center.get()).getX() && this.scanData.centerZ == centerPos.getZ()) {
-            double angle = this.navigator.getAngle(this.mc.player.getX(), this.mc.player.getZ());
-            this.navigator.setCurrentAngle(angle);
-            this.warning("恢复上次扫图进度（θ=%.2f，上次进度 θ=%.2f）", new Object[]{angle, this.scanData.angle});
-        }
-        this.pitchController.start();
-        this.step = Steps.FLY;
-    }
+   private void startFlying() {
+      this.navigator.reset(this.center.get().getX(), this.center.get().getZ(), this.spiralSpacing.get() * 16, this.clockwise.get());
+      if (this.scanData != null) {
+         BlockPos var1 = this.center.get();
+         if (this.scanData.centerX == var1.getX() && this.scanData.centerZ == var1.getZ()) {
+            double var2 = this.navigator.getAngle(this.mc.player.getX(), this.mc.player.getZ());
+            this.navigator.setCurrentAngle(var2);
+            this.warning("恢复上次扫图进度（θ=%.2f，上次进度 θ=%.2f）", var2, this.scanData.angle);
+         }
+      }
 
-    private void onFly() {
-        if (this.autoFly.get()) {
-            if (!this.mc.player.isGliding()) {
-                this.step = Steps.MOVEMENT;
-                return;
-            }
-            this.pitchController.tick();
-            this.setForwardKey(true);
-            this.isElytraUsable();
-        }
-        this.navigator.update();
-        this.autoSave();
-    }
+      this.pitchController.start();
+      this.step = Steps.FLY;
+   }
 
-    private void loadSavedData() {
-        String dimensionId;
-        String serverIdentifier = this.getServerIdentifier();
-        MosquitoCoilData scanData = MosquitoCoilStateManager.load(serverIdentifier, dimensionId = this.getDimensionId());
-        if (scanData != null) {
-            this.center.set(new BlockPos(scanData.centerX, 0, scanData.centerZ));
-        }
-        this.scanData = scanData;
-    }
-
-    public void start() {
-        this.loadSavedData();
-        this.started = true;
-    }
-
-    public void stop() {
-        this.started = false;
-        if (this.isActive()) {
-            this.saveData();
-        }
-    }
-
-    private boolean isElytraUsable() {
-        ItemStack chestStack = this.mc.player.getEquippedStack(EquipmentSlot.CHEST);
-        boolean needReplace = chestStack.getItem() != Items.ELYTRA || chestStack.getMaxDamage() - chestStack.getDamage() <= 2;
-        long now = System.currentTimeMillis();
-        if (needReplace && now - this.lastElytraReplaceTime > 1000L) {
-            ItemStack replacementElytra = this.nextPlayerStack(itemStack -> itemStack.getItem() == Items.ELYTRA && itemStack.getMaxDamage() - itemStack.getDamage() > 2);
-            if (replacementElytra.isEmpty()) {
-                this.warning("背包中的鞘翅耐久用光了！", new Object[0]);
-            } else if (this.autoReplaceElytra.get()) {
-                InvUtils.move().from(this.getCurPlayerSlot()).toArmor(2);
-                this.lastElytraReplaceTime = now;
-                return false;
-            }
-        }
-        return true;
-    }
-
-    @EventHandler
-    private void onRender3D(Render3DEvent event) {
-        double endAngle;
-        double startAngle;
-        double angleStep;
-        if (!this.isReady()) {
+   private void onFly() {
+      if (this.autoFly.get()) {
+         if (!this.mc.player.isGliding()) {
+            this.step = Steps.NEXT;
             return;
-        }
-        double circumference = (double)(this.spiralSpacing.get() * 16) / (Math.PI * 2);
-        boolean clockwise = this.clockwise.get();
-        double centerX = this.navigator.getCenterX();
-        double centerZ = this.navigator.getCenterZ();
-        double renderY = this.pitchController.getHeightLimit() - (double)this.heightRange.get() / 2.0;
-        double currentAngle = this.navigator.getCurrentAngle();
-        double stepSize = 0.05;
-        angleStep = clockwise ? stepSize : -stepSize;
-        if (this.maxRenderLength.get() > 0) {
-            double maxLength = this.maxRenderLength.get();
-            double startFraction = maxLength * 0.25;
-            double endFraction = maxLength * 0.75;
-            int startDirection = clockwise ? -1 : 1;
-            startAngle = this.getAngleAtDistance(currentAngle, startDirection, startFraction, circumference, centerX, centerZ, clockwise);
-            startAngle = clockwise ? Math.max(0.0, startAngle) : Math.min(0.0, startAngle);
-            int endDirection = clockwise ? 1 : -1;
-            endAngle = this.getAngleAtDistance(currentAngle, endDirection, endFraction, circumference, centerX, centerZ, clockwise);
-        } else {
-            endAngle = currentAngle + (clockwise ? Math.PI * 4 : Math.PI * -4);
-            startAngle = 0.0;
-        }
-        double[] startPoint = SpiralNavigator.spiralPoint(startAngle, circumference, centerX, centerZ, clockwise);
-        double prevX = startPoint[0];
-        double prevZ = startPoint[1];
-        double angle = startAngle + angleStep;
-        while (clockwise ? angle <= endAngle : angle >= endAngle) {
-            double[] point = SpiralNavigator.spiralPoint(angle, circumference, centerX, centerZ, clockwise);
-            double x = point[0];
-            double z = point[1];
-            boolean isPastCurrent = clockwise ? angle <= currentAngle : angle >= currentAngle;
-            Color color = isPastCurrent ? new Color(0, 255, 0, 180) : new Color(255, 255, 255, 180);
-            event.renderer.line(prevX, renderY, prevZ, x, renderY, z, color);
-            prevX = x;
-            prevZ = z;
-            angle += angleStep;
-        }
-    }
+         }
 
-    @Override
-    public void onDeactivate() {
-        super.onDeactivate();
-        this.setForwardKey(false);
-        LotusUtils.disableFreeLook();
-        this.saveData();
-    }
+         this.pitchController.tick();
+         this.setForwardKey(true);
+         this.isElytraUsable();
+      }
 
-    private void setForwardKey(boolean pressed) {
-        if (this.mc.options != null && this.mc.options.forwardKey != null) {
-            this.mc.options.forwardKey.setPressed(pressed);
-        }
-    }
+      this.navigator.update();
+      this.autoSave();
+   }
 
-    private double getAngleAtDistance(double startAngle, int direction, double maxDistance, double circumference, double centerX, double centerZ, boolean clockwise) {
-        double dx;
-        double dz;
-        if (maxDistance <= 0.0) {
-            return startAngle;
-        }
-        double stepSize = 0.05;
-        double angle = startAngle;
-        double[] prevPoint = SpiralNavigator.spiralPoint(angle, circumference, centerX, centerZ, clockwise);
-        for (double distance = 0.0; distance < maxDistance; distance += Math.sqrt(dz * dz + dx * dx)) {
-            angle += (double)direction * stepSize;
-            if (clockwise && angle < 0.0) {
-                return 0.0;
-            }
-            if (!clockwise && angle > 0.0) {
-                return 0.0;
-            }
-            double[] point = SpiralNavigator.spiralPoint(angle, circumference, centerX, centerZ, clockwise);
-            dx = point[0] - prevPoint[0];
-            dz = point[1] - prevPoint[1];
-            prevPoint = point;
-        }
-        return angle;
-    }
+   private void loadSavedData() {
+      String var1 = LotusUtils.getServerId();
+      String var2 = LotusUtils.getWorldId();
+      MosquitoCoilData var3 = MosquitoCoilStateManager.load(var1, var2);
+      if (var3 != null) {
+         this.center.set(new BlockPos(var3.centerX, 0, var3.centerZ));
+      }
 
-    private void autoSave() {
-        long now = System.currentTimeMillis();
-        if (now - this.lastSaveTime >= 300000L) {
-            this.saveData();
-            this.lastSaveTime = now;
-        }
-    }
+      this.scanData = var3;
+   }
 
-    private void saveData() {
-        String serverIdentifier = this.getServerIdentifier();
-        String dimensionId = this.getDimensionId();
-        if (dimensionId.isEmpty() || serverIdentifier.isEmpty()) {
-            return;
-        }
-        if (this.scanData == null) {
-            this.scanData = new MosquitoCoilData();
-        }
-        this.scanData.centerX = this.center.get().getX();
-        this.scanData.centerZ = this.center.get().getZ();
-        this.scanData.angle = this.navigator.getCurrentAngle();
-        this.scanData.savedAt = System.currentTimeMillis();
-        this.scanData.dimensionId = dimensionId;
-        MosquitoCoilStateManager.save(serverIdentifier, dimensionId, this.scanData);
-    }
+   public void start() {
+      this.loadSavedData();
+      this.started = true;
+   }
 
-    private String getDimensionId() {
-        if (this.mc.world == null) {
-            return "";
-        }
-        return this.mc.world.getRegistryKey().getValue().toString();
-    }
+   @Override
+   public void stop() {
+      this.started = false;
+      if (this.isActive()) {
+         this.saveData();
+      }
+   }
 
-    private String getServerIdentifier() {
-        ServerInfo serverInfo = this.mc.getCurrentServerEntry();
-        if (serverInfo != null) {
-            if (this.serverIdentifierMode.get() == MosquitoCoilScanMode.服务器地址) {
-                String regex = "[\\\\/:*?\"<>|]";
-                return serverInfo.address.replaceAll(regex, "_");
-            }
-            return serverInfo.name;
-        }
-        if (this.mc.getServer() != null) {
-            return this.mc.getServer().getSaveProperties().getLevelName();
-        }
-        return "other";
-    }
+   private boolean isElytraUsable() {
+      ItemStack var1 = this.mc.player.getEquippedStack(EquipmentSlot.CHEST);
+      boolean var2 = var1.getItem() != Items.ELYTRA || var1.getMaxDamage() - var1.getDamage() <= 2;
+      long var3 = System.currentTimeMillis();
+      if (var2 && var3 - this.lastElytraReplaceTime > 1000L) {
+         ItemStack var5 = this.findPlayerStack(var0 -> var0.getItem() == Items.ELYTRA && var0.getMaxDamage() - var0.getDamage() > 2);
+         if (var5.isEmpty()) {
+            this.warning("背包中的鞘翅耐久用光了！");
+         } else if (this.autoReplaceElytra.get()) {
+            InvUtils.move().from(this.getCurPlayerSlot()).toArmor(2);
+            this.lastElytraReplaceTime = var3;
+            return false;
+         }
+      }
 
-    public static enum MosquitoCoilScanMode {
-        服务器地址,
-        服务器名称;
-    }
+      return true;
+   }
+
+   @EventHandler
+   private void onRender3D(Render3DEvent event) {
+      if (this.isReady()) {
+         double var2 = this.spiralSpacing.get() * 16 / 6.283185307179586;
+         boolean var4 = this.clockwise.get();
+         double var5 = this.navigator.getCenterX();
+         double var7 = this.navigator.getCenterZ();
+         double var9 = this.pitchController.getHeightLimit() - this.heightRange.get().intValue() / 2.0;
+         double var11 = this.navigator.getCurrentAngle();
+         double var13 = 0.05;
+         double var19 = var4 ? var13 : -var13;
+         double var17;
+         double var35;
+         if (this.maxRenderLength.get() > 0) {
+            double var21 = this.maxRenderLength.get().intValue();
+            double var23 = var21 * 0.25;
+            double var25 = var21 * 0.75;
+            int var27 = var4 ? -1 : 1;
+            var35 = this.getAngleAtDistance(var11, var27, var23, var2, var5, var7, var4);
+            var35 = var4 ? Math.max(0.0, var35) : Math.min(0.0, var35);
+            int var28 = var4 ? 1 : -1;
+            var17 = this.getAngleAtDistance(var11, var28, var25, var2, var5, var7, var4);
+         } else {
+            var17 = var11 + (var4 ? 12.566370614359172 : -12.566370614359172);
+            var35 = 0.0;
+         }
+
+         double[] var36 = SpiralNavigator.spiralPoint(var35, var2, var5, var7, var4);
+         double var22 = var36[0];
+         double var24 = var36[1];
+
+         for (double var26 = var35 + var19; var4 ? var26 <= var17 : var26 >= var17; var26 += var19) {
+            double[] var37 = SpiralNavigator.spiralPoint(var26, var2, var5, var7, var4);
+            double var29 = var37[0];
+            double var31 = var37[1];
+            boolean var33 = var4 ? var26 <= var11 : var26 >= var11;
+            Color var34 = var33 ? new Color(0, 255, 0, 180) : new Color(255, 255, 255, 180);
+            event.renderer.line(var22, var9, var24, var29, var9, var31, var34);
+            var22 = var29;
+            var24 = var31;
+         }
+      }
+   }
+
+   @Override
+   public void onDeactivate() {
+      super.onDeactivate();
+      this.setForwardKey(false);
+      LotusUtils.disableFreeLook();
+      this.saveData();
+   }
+
+   private void setForwardKey(boolean pressed) {
+      if (this.mc.options != null && this.mc.options.forwardKey != null) {
+         this.mc.options.forwardKey.setPressed(pressed);
+      }
+   }
+
+   private double getAngleAtDistance(
+      double startAngle, int direction, double maxDistance, double circumference, double centerX, double centerZ, boolean clockwise
+   ) {
+      if (maxDistance <= 0.0) {
+         return startAngle;
+      }
+
+      double var13 = 0.05;
+      double var15 = startAngle;
+      double var17 = 0.0;
+      double[] var19 = SpiralNavigator.spiralPoint(var15, circumference, centerX, centerZ, clockwise);
+
+      while (var17 < maxDistance) {
+         var15 += direction * var13;
+         if (clockwise && var15 < 0.0) {
+            return 0.0;
+         }
+
+         if (!clockwise && var15 > 0.0) {
+            return 0.0;
+         }
+
+         double[] var20 = SpiralNavigator.spiralPoint(var15, circumference, centerX, centerZ, clockwise);
+         double var21 = var20[0] - var19[0];
+         double var23 = var20[1] - var19[1];
+         var17 += Math.sqrt(var21 * var21 + var23 * var23);
+         var19 = var20;
+      }
+
+      return var15;
+   }
+
+   private void autoSave() {
+      long var1 = System.currentTimeMillis();
+      if (var1 - this.lastSaveTime >= 300000L) {
+         this.saveData();
+         this.lastSaveTime = var1;
+      }
+   }
+
+   private void saveData() {
+      String var1 = LotusUtils.getServerId();
+      String var2 = LotusUtils.getWorldId();
+      if (this.scanData == null) {
+         this.scanData = new MosquitoCoilData();
+      }
+
+      this.scanData.centerX = this.center.get().getX();
+      this.scanData.centerZ = this.center.get().getZ();
+      this.scanData.angle = this.navigator.getCurrentAngle();
+      this.scanData.savedAt = System.currentTimeMillis();
+      this.scanData.dimensionId = var2;
+      MosquitoCoilStateManager.save(var1, var2, this.scanData);
+   }
 }

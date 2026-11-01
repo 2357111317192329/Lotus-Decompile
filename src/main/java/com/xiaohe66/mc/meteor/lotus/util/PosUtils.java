@@ -1,62 +1,62 @@
-/*
- * Decompiled with CFR 0.152.
- * 
- * Could not load the following classes:
- *  meteordevelopment.meteorclient.MeteorClient
- *  net.minecraft.block.ChestBlock
- *  net.minecraft.util.math.BlockPos
- *  net.minecraft.util.math.Direction
- *  net.minecraft.block.BlockState
- *  net.minecraft.block.enums.ChestType
- *  net.minecraft.state.property.Property
- *  net.minecraft.client.network.ClientPlayerEntity
- *  org.slf4j.Logger
- *  org.slf4j.LoggerFactory
- */
 package com.xiaohe66.mc.meteor.lotus.util;
 
-
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.List;
-import meteordevelopment.meteorclient.MeteorClient;
 import net.minecraft.block.BlockState;
 import net.minecraft.block.ChestBlock;
 import net.minecraft.block.enums.ChestType;
 import net.minecraft.client.network.ClientPlayerEntity;
-import net.minecraft.state.property.Property;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Direction;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import meteordevelopment.meteorclient.MeteorClient;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+
 public class PosUtils {
-    private static final Logger log = LoggerFactory.getLogger(PosUtils.class);
+   private static final Logger log = LoggerFactory.getLogger(PosUtils.class);
 
-    public static void printPlayerDiff(BlockPos blockPos, ClientPlayerEntity player) {
-        double xDiff = (double)blockPos.getX() - player.getX();
-        double yDiff = (double)blockPos.getY() - player.getY();
-        double zDiff = (double)blockPos.getZ() - player.getZ();
-        log.info("[{},{},{}] - [{},{},{}] = [{},{},{}]", new Object[]{blockPos.getX(), blockPos.getY(), blockPos.getZ(), String.format("%.2f", player.getX()), String.format("%.2f", player.getY()), String.format("%.2f", player.getZ()), String.format("%.2f", xDiff), String.format("%.2f", yDiff), String.format("%.2f", zDiff)});
-    }
+   public PosUtils() {
+   }
 
-    public static List<BlockPos> getChestPositions(BlockPos pos) {
-        BlockState state = MeteorClient.mc.world.getBlockState(pos);
-        if (!(state.getBlock() instanceof ChestBlock)) {
-            return Collections.singletonList(pos);
-        }
-        ArrayList<BlockPos> posList = new ArrayList<BlockPos>(2);
-        posList.add(pos);
-        ChestType chestType = (ChestType)state.get((Property)ChestBlock.CHEST_TYPE);
-        if (chestType != ChestType.SINGLE) {
-            Direction facing = (Direction)state.get((Property)ChestBlock.FACING);
-            Direction offsetDirection = chestType == ChestType.LEFT ? facing.rotateYClockwise() : facing.rotateYCounterclockwise();
-            BlockPos otherPos = pos.offset(offsetDirection);
-            BlockState otherState = MeteorClient.mc.world.getBlockState(otherPos);
-            if (otherState.getBlock() instanceof ChestBlock && otherState.get((Property)ChestBlock.FACING) == facing) {
-                posList.add(otherPos);
-            }
-        }
-        return posList;
-    }
+   public static void printPlayerDiff(BlockPos blockPos, ClientPlayerEntity player) {
+      double var2 = blockPos.getX() - player.getX();
+      double var4 = blockPos.getY() - player.getY();
+      double var6 = blockPos.getZ() - player.getZ();
+      log.info(
+         "[{},{},{}] - [{},{},{}] = [{},{},{}]",
+         blockPos.getX(),
+         blockPos.getY(),
+         blockPos.getZ(),
+         String.format("%.2f", player.getX()),
+         String.format("%.2f", player.getY()),
+         String.format("%.2f", player.getZ()),
+         String.format("%.2f", var2),
+         String.format("%.2f", var4),
+         String.format("%.2f", var6)
+      );
+   }
+
+   public static List<BlockPos> getChestPositions(BlockPos pos) {
+      BlockState var1 = MeteorClient.mc.world.getBlockState(pos);
+      if (!(var1.getBlock() instanceof ChestBlock)) {
+         return Collections.singletonList(pos);
+      }
+
+      List var2 = new ArrayList(2);
+      var2.add(pos);
+      ChestType var3 = (ChestType)var1.get(ChestBlock.CHEST_TYPE);
+      if (var3 != ChestType.SINGLE) {
+         Direction var4 = (Direction)var1.get(ChestBlock.FACING);
+         Direction var5 = var3 == ChestType.LEFT ? var4.rotateYClockwise() : var4.rotateYCounterclockwise();
+         BlockPos var6 = pos.offset(var5);
+         BlockState var7 = MeteorClient.mc.world.getBlockState(var6);
+         if (var7.getBlock() instanceof ChestBlock && var7.get(ChestBlock.FACING) == var4) {
+            var2.add(var6);
+         }
+      }
+
+      return var2;
+   }
 }

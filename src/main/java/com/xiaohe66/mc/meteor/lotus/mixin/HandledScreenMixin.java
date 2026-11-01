@@ -1,25 +1,11 @@
-/*
- * Decompiled with CFR 0.152.
- * 
- * Could not load the following classes:
- *  meteordevelopment.meteorclient.MeteorClient
- *  meteordevelopment.orbit.ICancellable
- *  net.minecraft.client.gui.Click
- *  net.minecraft.screen.ScreenHandler
- *  net.minecraft.client.gui.DrawContext
- *  net.minecraft.client.gui.screen.ingame.ScreenHandlerProvider
- *  net.minecraft.client.gui.screen.ingame.HandledScreen
- *  org.spongepowered.asm.mixin.Mixin
- *  org.spongepowered.asm.mixin.Shadow
- *  org.spongepowered.asm.mixin.injection.At
- *  org.spongepowered.asm.mixin.injection.At$Shift
- *  org.spongepowered.asm.mixin.injection.Inject
- *  org.spongepowered.asm.mixin.injection.callback.CallbackInfo
- *  org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable
- */
 package com.xiaohe66.mc.meteor.lotus.mixin;
 
-import com.xiaohe66.mc.meteor.lotus.event.ScreenCloseEvent;
+import net.minecraft.client.gui.Click;
+import net.minecraft.client.gui.DrawContext;
+import net.minecraft.client.gui.screen.ingame.HandledScreen;
+import net.minecraft.client.gui.screen.ingame.ScreenHandlerProvider;
+import net.minecraft.screen.ScreenHandler;
+import net.minecraft.screen.slot.Slot;
 import com.xiaohe66.mc.meteor.lotus.event.DrawMouseoverTooltipEvent;
 import com.xiaohe66.mc.meteor.lotus.event.HandledScreenRenderEvent;
 import com.xiaohe66.mc.meteor.lotus.event.IsPointOverSlotEvent;
@@ -27,15 +13,8 @@ import com.xiaohe66.mc.meteor.lotus.event.MouseClickEvent;
 import com.xiaohe66.mc.meteor.lotus.event.MouseDragEvent;
 import com.xiaohe66.mc.meteor.lotus.event.MouseReleaseEvent;
 import com.xiaohe66.mc.meteor.lotus.event.MouseScrollEvent;
+import com.xiaohe66.mc.meteor.lotus.event.ScreenCloseEvent;
 import meteordevelopment.meteorclient.MeteorClient;
-import meteordevelopment.orbit.ICancellable;
-import net.minecraft.client.gui.Click;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.gui.screen.ingame.HandledScreen;
-import net.minecraft.client.gui.screen.ingame.ScreenHandlerProvider;
-import net.minecraft.screen.ScreenHandler;
-import net.minecraft.screen.slot.Slot;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
@@ -44,92 +23,103 @@ import org.spongepowered.asm.mixin.injection.At.Shift;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-@Mixin(value={HandledScreen.class})
-public abstract class HandledScreenMixin<T extends ScreenHandler>
-implements ScreenHandlerProvider<T> {
-    @Shadow
-    protected int x;
-    @Shadow
-    protected int y;
-    @Shadow
-    protected Slot focusedSlot;
 
-    @Inject(
-        method = "renderMain",
-        at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/screen/ingame/HandledScreen;drawSlots(Lnet/minecraft/client/gui/DrawContext;II)V", shift = Shift.AFTER)
-    )
-    private void onRender(DrawContext context, int mouseX, int mouseY, float delta, CallbackInfo ci) {
-        Screen screen = (Screen)(Object)this;
-        MeteorClient.EVENT_BUS.post(HandledScreenRenderEvent.get(context, screen.getTextRenderer(), mouseX, mouseY, this.focusedSlot));
-    }
+@Mixin(HandledScreen.class)
+public abstract class HandledScreenMixin<T extends ScreenHandler> implements ScreenHandlerProvider<T> {
+   @Shadow
+   protected int x;
+   @Shadow
+   protected int y;
 
-    @Inject(method={"isPointOverSlot(Lnet/minecraft/screen/slot/Slot;DD)Z"}, at={@At(value="HEAD")}, cancellable=true)
-    private void onIsPointOverSlot(Slot slot, double mouseX, double mouseY, CallbackInfoReturnable<Boolean> cir) {
-        IsPointOverSlotEvent event = IsPointOverSlotEvent.get(slot, mouseX, mouseY);
-        MeteorClient.EVENT_BUS.post(event);
-        if (event.isCancelled()) {
-            cir.setReturnValue(event.getResult());
-            cir.cancel();
-        }
-    }
+   public HandledScreenMixin() {
+   }
 
-    @Inject(method={"drawMouseoverTooltip(Lnet/minecraft/client/gui/DrawContext;II)V"}, at={@At(value="HEAD")}, cancellable=true)
-    private void onDrawMouseoverTooltip(DrawContext context, int mouseX, int mouseY, CallbackInfo ci) {
-        DrawMouseoverTooltipEvent event = DrawMouseoverTooltipEvent.get(context, mouseX, mouseY);
-        MeteorClient.EVENT_BUS.post(event);
-        if (event.isCancelled()) {
-            ci.cancel();
-        }
-    }
+   @Inject(
+      method = "renderMain",
+      at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/screen/ingame/HandledScreen;drawSlots(Lnet/minecraft/client/gui/DrawContext;II)V", shift = Shift.AFTER)
+   )
+   private void onRender(DrawContext var1, int var2, int var3, float var4, CallbackInfo var5) {
+      HandledScreen var6 = (HandledScreen)(Object)this;
+      Slot var7 = null;
 
-    @Inject(method={"mouseScrolled"}, at={@At(value="HEAD")}, cancellable=true)
-    private void onMouseScrolled(double mouseX, double mouseY, double horizontalAmount, double verticalAmount, CallbackInfoReturnable<Boolean> cir) {
-        MouseScrollEvent event = MouseScrollEvent.get(mouseX, mouseY, verticalAmount, this.x, this.y);
-        MeteorClient.EVENT_BUS.post(event);
-        if (event.isCancelled()) {
-            cir.setReturnValue(true);
-            cir.cancel();
-        }
-    }
+      for (Slot var9 : var6.getScreenHandler().slots) {
+         if (var2 >= this.x + var9.x - 1
+            && var2 < this.x + var9.x + 17
+            && var3 >= this.y + var9.y - 1
+            && var3 < this.y + var9.y + 17) {
+            var7 = var9;
+            break;
+         }
+      }
 
-    @Inject(method={"mouseClicked"}, at={@At(value="HEAD")}, cancellable=true)
-    private void onMouseClicked(Click click, boolean doubled, CallbackInfoReturnable<Boolean> cir) {
-        MouseClickEvent event = MouseClickEvent.get(click.x(), click.y(), click.button(), doubled, this.x, this.y);
-        MeteorClient.EVENT_BUS.post(event);
-        if (event.isCancelled()) {
-            cir.setReturnValue(true);
-            cir.cancel();
-        }
-    }
+      MeteorClient.EVENT_BUS.post(HandledScreenRenderEvent.get(var1, var6.getTextRenderer(), var2, var3, var7));
+   }
 
-    @Inject(method={"mouseReleased"}, at={@At(value="HEAD")}, cancellable=true)
-    private void onMouseReleased(Click click, CallbackInfoReturnable<Boolean> cir) {
-        MouseReleaseEvent event = MouseReleaseEvent.get(click.x(), click.y(), click.button(), this.x, this.y);
-        MeteorClient.EVENT_BUS.post(event);
-        if (event.isCancelled()) {
-            cir.setReturnValue(true);
-            cir.cancel();
-        }
-    }
+   @Inject(method = "isPointOverSlot", at = @At("HEAD"), cancellable = true)
+   private void onIsPointOverSlot(Slot var1, double var2, double var4, CallbackInfoReturnable<Boolean> var6) {
+      IsPointOverSlotEvent var7 = IsPointOverSlotEvent.get(var1, var2, var4);
+      MeteorClient.EVENT_BUS.post(var7);
+      if (var7.isCancelled()) {
+         var6.setReturnValue(var7.getResult());
+      }
+   }
 
-    @Inject(method={"mouseDragged"}, at={@At(value="HEAD")}, cancellable=true)
-    private void onMouseDragged(Click click, double offsetX, double offsetY, CallbackInfoReturnable<Boolean> cir) {
-        MouseDragEvent event = MouseDragEvent.get(click.x(), click.y(), click.button(), offsetX, offsetY, this.x, this.y);
-        MeteorClient.EVENT_BUS.post(event);
-        if (event.isCancelled()) {
-            cir.setReturnValue(true);
-            cir.cancel();
-        }
-    }
+   @Inject(method = "drawMouseoverTooltip", at = @At("HEAD"), cancellable = true)
+   private void onDrawMouseoverTooltip(DrawContext var1, int var2, int var3, CallbackInfo var4) {
+      DrawMouseoverTooltipEvent var5 = DrawMouseoverTooltipEvent.get(var1, var2, var3);
+      MeteorClient.EVENT_BUS.post(var5);
+      if (var5.isCancelled()) {
+         var4.cancel();
+      }
+   }
 
-    @Inject(method={"close"}, at={@At(value="HEAD")})
-    private void onClose(CallbackInfo ci) {
-        MeteorClient.EVENT_BUS.post(ScreenCloseEvent.get());
-    }
+   @Inject(method = "mouseScrolled", at = @At("HEAD"), cancellable = true)
+   private void onMouseScrolled(double var1, double var3, double var5, double var7, CallbackInfoReturnable<Boolean> var9) {
+      MouseScrollEvent var10 = MouseScrollEvent.get(var1, var3, var7, this.x, this.y);
+      MeteorClient.EVENT_BUS.post(var10);
+      if (var10.isCancelled()) {
+         var9.setReturnValue(true);
+         var9.cancel();
+      }
+   }
 
-    @Inject(method={"removed"}, at={@At(value="HEAD")})
-    private void onRemoved(CallbackInfo ci) {
-        MeteorClient.EVENT_BUS.post(ScreenCloseEvent.get());
-    }
+   @Inject(method = "mouseClicked", at = @At("HEAD"), cancellable = true)
+   private void onMouseClicked(Click var1, boolean var2, CallbackInfoReturnable<Boolean> var3) {
+      MouseClickEvent var4 = MouseClickEvent.get(var1.x(), var1.y(), var1.button(), var2, this.x, this.y);
+      MeteorClient.EVENT_BUS.post(var4);
+      if (var4.isCancelled()) {
+         var3.setReturnValue(true);
+         var3.cancel();
+      }
+   }
+
+   @Inject(method = "mouseReleased", at = @At("HEAD"), cancellable = true)
+   private void onMouseReleased(Click var1, CallbackInfoReturnable<Boolean> var2) {
+      MouseReleaseEvent var3 = MouseReleaseEvent.get(var1.x(), var1.y(), var1.button(), this.x, this.y);
+      MeteorClient.EVENT_BUS.post(var3);
+      if (var3.isCancelled()) {
+         var2.setReturnValue(true);
+         var2.cancel();
+      }
+   }
+
+   @Inject(method = "mouseDragged", at = @At("HEAD"), cancellable = true)
+   private void onMouseDragged(Click var1, double var2, double var4, CallbackInfoReturnable<Boolean> var6) {
+      MouseDragEvent var7 = MouseDragEvent.get(var1.x(), var1.y(), var1.button(), var2, var4, this.x, this.y);
+      MeteorClient.EVENT_BUS.post(var7);
+      if (var7.isCancelled()) {
+         var6.setReturnValue(true);
+         var6.cancel();
+      }
+   }
+
+   @Inject(method = "close", at = @At("HEAD"))
+   private void onClose(CallbackInfo var1) {
+      MeteorClient.EVENT_BUS.post(ScreenCloseEvent.get());
+   }
+
+   @Inject(method = "removed", at = @At("HEAD"))
+   private void onRemoved(CallbackInfo var1) {
+      MeteorClient.EVENT_BUS.post(ScreenCloseEvent.get());
+   }
 }
-

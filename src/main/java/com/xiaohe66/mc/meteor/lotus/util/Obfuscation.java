@@ -1,14 +1,16 @@
-/*
- * Decompiled with CFR 0.152.
- */
 package com.xiaohe66.mc.meteor.lotus.util;
 
 public final class Obfuscation {
-    public static String xor(String text, int key) {
-        char[] chars = text.toCharArray();
-        for (int i = 0; i < chars.length; i++) {
-            chars[i] = (char)(chars[i] ^ key);
-        }
-        return new String(chars);
-    }
+   public Obfuscation() {
+   }
+
+   public static String xor(String text, int key) {
+      char[] var2 = text.toCharArray();
+
+      for (int var3 = 0; var3 < var2.length; var3++) {
+         var2[var3] = (char)(var2[var3] ^ key);
+      }
+
+      return new String(var2);
+   }
 }

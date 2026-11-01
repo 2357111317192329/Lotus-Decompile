@@ -1,12 +1,14 @@
 package com.xiaohe66.mc.meteor.lotus.event;
 
-import meteordevelopment.meteorclient.events.Cancellable;
+public class ContainerTooltipTextEvent extends Event {
+   private static final ContainerTooltipTextEvent INSTANCE = new ContainerTooltipTextEvent();
 
-public class ContainerTooltipTextEvent extends Cancellable {
-    private static final ContainerTooltipTextEvent INSTANCE = new ContainerTooltipTextEvent();
+   public ContainerTooltipTextEvent() {
+      super(Event.Stage.Pre);
+   }
 
-    public static ContainerTooltipTextEvent get() {
-        INSTANCE.setCancelled(false);
-        return INSTANCE;
-    }
+   public static ContainerTooltipTextEvent get() {
+      INSTANCE.setCancelled(false);
+      return INSTANCE;
+   }
 }

@@ -1,0 +1,1410 @@
+diff -ruN decompiled/com/xiaohe66/mc/meteor/lotus/bo/StorageWarp.java decompiled.new/com/xiaohe66/mc/meteor/lotus/bo/StorageWarp.java
+--- decompiled/com/xiaohe66/mc/meteor/lotus/bo/StorageWarp.java	2026-10-04 16:27:58.869616460 +0800
++++ decompiled.new/com/xiaohe66/mc/meteor/lotus/bo/StorageWarp.java	2026-10-04 16:27:43.904681800 +0800
+@@ -43,7 +43,7 @@
+       Item var3 = var1.getItem();
+       if (HeItemUtils.isShulkerBox(var3)) {
+          this.initShulkerBoxes();
+-         Map var4 = this.shulkerStacks.get(var3);
++         Map<ItemBo, ItemStack> var4 = this.shulkerStacks.get(var3);
+          double var5 = 0.0;
+          Entry var7 = null;
+ 
+diff -ruN decompiled/com/xiaohe66/mc/meteor/lotus/mixin/HandledScreenMixin.java decompiled.new/com/xiaohe66/mc/meteor/lotus/mixin/HandledScreenMixin.java
+--- decompiled/com/xiaohe66/mc/meteor/lotus/mixin/HandledScreenMixin.java	2026-10-04 16:27:58.442521805 +0800
++++ decompiled.new/com/xiaohe66/mc/meteor/lotus/mixin/HandledScreenMixin.java	2026-10-04 16:27:43.904628886 +0800
+@@ -39,7 +39,7 @@
+       at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/screen/ingame/HandledScreen;drawSlots(Lnet/minecraft/client/gui/DrawContext;II)V", shift = Shift.AFTER)
+    )
+    private void onRender(DrawContext var1, int var2, int var3, float var4, CallbackInfo var5) {
+-      HandledScreen var6 = (HandledScreen)this;
++      HandledScreen var6 = (HandledScreen)(Object)this;
+       Slot var7 = null;
+ 
+       for (Slot var9 : var6.getScreenHandler().slots) {
+diff -ruN decompiled/com/xiaohe66/mc/meteor/lotus/mixin/ScreenMixin.java decompiled.new/com/xiaohe66/mc/meteor/lotus/mixin/ScreenMixin.java
+--- decompiled/com/xiaohe66/mc/meteor/lotus/mixin/ScreenMixin.java	2026-10-04 16:27:58.443922434 +0800
++++ decompiled.new/com/xiaohe66/mc/meteor/lotus/mixin/ScreenMixin.java	2026-10-04 16:27:43.904559090 +0800
+@@ -17,7 +17,7 @@
+ 
+    @Inject(method = "render", at = @At("RETURN"))
+    private void onRender(DrawContext var1, int var2, int var3, float var4, CallbackInfo var5) {
+-      Screen var6 = (Screen)this;
++      Screen var6 = (Screen)(Object)this;
+       MeteorClient.EVENT_BUS.post(ScreenRenderEvent.get(var1, var6.getTextRenderer(), var2, var3));
+    }
+ }
+diff -ruN decompiled/com/xiaohe66/mc/meteor/lotus/modules/ActivatedSpawnerDetector.java decompiled.new/com/xiaohe66/mc/meteor/lotus/modules/ActivatedSpawnerDetector.java
+--- decompiled/com/xiaohe66/mc/meteor/lotus/modules/ActivatedSpawnerDetector.java	2026-10-04 16:27:58.409464384 +0800
++++ decompiled.new/com/xiaohe66/mc/meteor/lotus/modules/ActivatedSpawnerDetector.java	2026-10-04 16:27:43.904013568 +0800
+@@ -32,6 +32,7 @@
+ import com.xiaohe66.mc.meteor.lotus.util.LotusUtils;
+ import java.io.BufferedReader;
+ import java.io.BufferedWriter;
++import java.io.Writer;
+ import java.nio.charset.StandardCharsets;
+ import java.nio.file.Files;
+ import java.nio.file.Path;
+@@ -293,10 +294,10 @@
+    @EventHandler
+    private void onPreTick(Pre var1) {
+       if (this.mc.world != null && this.mc.player != null) {
+-         Set var2 = this.getChunks();
++         Set<WorldChunk> var2 = this.getChunks();
+ 
+          for (WorldChunk var4 : var2) {
+-            for (BlockEntity var6 : new ArrayList(var4.getBlockEntities().values())) {
++            for (BlockEntity var6 : new ArrayList<>(var4.getBlockEntities().values())) {
+                if (var6 instanceof MobSpawnerBlockEntity var7) {
+                   this.checkSpawner(var4, var7);
+                } else if (var6 instanceof TrialSpawnerBlockEntity var8) {
+@@ -342,7 +343,7 @@
+    }
+ 
+    private Set<WorldChunk> getChunks() {
+-      HashSet var1 = new HashSet();
++      Set<WorldChunk> var1 = new HashSet<>();
+       ChunkIterator var2 = new ChunkIterator(false);
+ 
+       while (var2.hasNext()) {
+@@ -557,7 +558,7 @@
+ 
+    private BlockPos getNearestSpawner() {
+       try {
+-         HashSet var1 = new HashSet();
++         Set<BlockPos> var1 = new HashSet<>();
+          var1.addAll(this.detectedSpawners);
+          var1.addAll(this.disabledSpawners);
+          var1.addAll(this.trialSpawners);
+@@ -639,8 +640,8 @@
+                         var13.maxX,
+                         var13.maxY,
+                         var13.maxZ,
+-                        rangeSideColorx,
+-                        rangeLineColorx,
++                        rangeSideColor,
++                        rangeLineColor,
+                         this.shapeMode.get(),
+                         0
+                      );
+@@ -738,7 +739,7 @@
+    }
+ 
+    private void buildTable(GuiTheme theme, WTable table) {
+-      ArrayList var3 = new ArrayList();
++      List var3 = new ArrayList();
+ 
+       for (BlockPosBo var5 : this.recordedPositions) {
+          if (!var3.contains(var5)) {
+@@ -765,7 +766,7 @@
+       boolean var2 = false;
+       if (Files.exists(var1)) {
+          try (BufferedReader var3 = Files.newBufferedReader(var1, StandardCharsets.UTF_8)) {
+-            List var4 = GsonUtils.GSON.fromJson(var3, (new TypeToken<List<BlockPosBo>>() {}).getType());
++            List<BlockPosBo> var4 = GsonUtils.GSON.fromJson(var3, (new TypeToken<List<BlockPosBo>>() {}).getType());
+             if (var4 != null) {
+                this.recordedPositions.addAll(var4);
+ 
+@@ -812,7 +813,7 @@
+          Path var1 = this.getRecordFolder().resolve("spawners.csv");
+          Files.createDirectories(var1.getParent());
+ 
+-         try (BufferedWriter var2 = Files.newBufferedWriter(var1, StandardCharsets.UTF_8)) {
++         try (Writer var2 = Files.newBufferedWriter(var1, StandardCharsets.UTF_8)) {
+             var2.write("X,Y,Z\n");
+ 
+             for (BlockPosBo var4 : this.recordedPositions) {
+@@ -828,7 +829,7 @@
+          Path var1 = this.getRecordFolder().resolve("spawners.json");
+          Files.createDirectories(var1.getParent());
+ 
+-         try (BufferedWriter var2 = Files.newBufferedWriter(var1, StandardCharsets.UTF_8)) {
++         try (Writer var2 = Files.newBufferedWriter(var1, StandardCharsets.UTF_8)) {
+             GsonUtils.GSON.toJson(this.recordedPositions, var2);
+          }
+       } catch (Exception var7) {
+diff -ruN decompiled/com/xiaohe66/mc/meteor/lotus/modules/AutoClearUp.java decompiled.new/com/xiaohe66/mc/meteor/lotus/modules/AutoClearUp.java
+--- decompiled/com/xiaohe66/mc/meteor/lotus/modules/AutoClearUp.java	2026-10-04 16:27:58.617536939 +0800
++++ decompiled.new/com/xiaohe66/mc/meteor/lotus/modules/AutoClearUp.java	2026-10-04 16:27:43.903486522 +0800
+@@ -335,7 +335,7 @@
+             return !this.warehouseHelper.isMapped(var6);
+          }
+ 
+-         Map var2 = var1x.readItemQtyMap();
++         Map<ItemBo, Integer> var2 = var1x.readItemQtyMap();
+ 
+          for (Entry var4 : var2.entrySet()) {
+             ItemBo var5 = (ItemBo)var4.getKey();
+@@ -514,7 +514,8 @@
+       WSection var3 = list.add(theme.section("散装物品分类 (" + this.mappings.size() + ")")).expandX().widget();
+       WTable var4 = var3.add(theme.table()).expandX().widget();
+ 
+-      for (ClearUpMapping var7 : new ArrayList<>(this.mappings.values())) {
++      List<ClearUpMapping> var20 = new ArrayList<>(this.mappings.values());
++      for (ClearUpMapping var7 : var20) {
+          Item var8 = var7.getTargetItem();
+          ItemStack var9 = var7.getTargetItem().getDefaultStack();
+          var4.add(theme.item(var9));
+@@ -524,10 +525,10 @@
+                .name("target-item")
+                .description("")
+                .defaultValue(var7.getTargetItem())
+-               .onChanged(var5 -> {
++               .onChanged(var5x -> {
+                   this.mappings.remove(var8);
+-                  var7.setTargetItem(var5);
+-                  this.mappings.put(var5, var7);
++                  var7.setTargetItem(var5x);
++                  this.mappings.put(var5x, var7);
+                   list.clear();
+                   this.buildWidget(theme, list);
+                })
+@@ -626,7 +627,7 @@
+    }
+ 
+    public Map<Item, ClearUpMapping> getEnabledMappings() {
+-      HashMap var1 = new HashMap();
++      Map var1 = new HashMap();
+ 
+       for (Entry var3 : this.mappings.entrySet()) {
+          if (((ClearUpMapping)var3.getValue()).isEnabled()) {
+diff -ruN decompiled/com/xiaohe66/mc/meteor/lotus/modules/AutoCrafting.java decompiled.new/com/xiaohe66/mc/meteor/lotus/modules/AutoCrafting.java
+--- decompiled/com/xiaohe66/mc/meteor/lotus/modules/AutoCrafting.java	2026-10-04 16:27:58.697997719 +0800
++++ decompiled.new/com/xiaohe66/mc/meteor/lotus/modules/AutoCrafting.java	2026-10-04 16:27:43.903333633 +0800
+@@ -332,7 +332,7 @@
+             }
+ 
+             if (var12 == Items.AIR) {
+-               Map var7 = this.getRecipeIdMap();
++               Map<Item, NetworkRecipeId> var7 = this.getRecipeIdMap();
+ 
+                for (Entry var9 : var7.entrySet()) {
+                   Item var10 = (Item)var9.getKey();
+@@ -410,7 +410,7 @@
+    }
+ 
+    private Map<Item, NetworkRecipeId> getRecipeIdMap() {
+-      HashMap var1 = new HashMap();
++      Map var1 = new HashMap();
+       ClientRecipeBook var2 = this.mc.player.getRecipeBook();
+ 
+       for (RecipeResultCollection var4 : var2.getOrderedResults()) {
+@@ -430,7 +430,7 @@
+    }
+ 
+    static {
+-      HashMap var0 = new HashMap();
++      Map var0 = new HashMap();
+       var0.put(Items.WHITE_SHULKER_BOX, Items.WHITE_DYE);
+       var0.put(Items.ORANGE_SHULKER_BOX, Items.ORANGE_DYE);
+       var0.put(Items.MAGENTA_SHULKER_BOX, Items.MAGENTA_DYE);
+diff -ruN decompiled/com/xiaohe66/mc/meteor/lotus/modules/AutoEnchantment.java decompiled.new/com/xiaohe66/mc/meteor/lotus/modules/AutoEnchantment.java
+--- decompiled/com/xiaohe66/mc/meteor/lotus/modules/AutoEnchantment.java	2026-10-04 16:27:58.750400371 +0800
++++ decompiled.new/com/xiaohe66/mc/meteor/lotus/modules/AutoEnchantment.java	2026-10-04 16:27:43.903470837 +0800
+@@ -116,7 +116,7 @@
+       );
+    public final Setting<AutoEnchantmentType> presetType = this.sgGeneral
+       .add(
+-         ((Builder)((Builder)((Builder)((Builder)((Builder)new Builder().name("预设")).description("选择预设配置，选择后会自动更新物品和附魔选项"))
++         ((Builder)((Builder)((Builder<AutoEnchantmentType>)((Builder)((Builder)new Builder().name("预设")).description("选择预设配置，选择后会自动更新物品和附魔选项"))
+                      .defaultValue(AutoEnchantmentType.自定义))
+                   .onChanged(this::onPresetChanged))
+                .visible(() -> !this.onlyRename.get()))
+@@ -234,7 +234,7 @@
+                   return;
+                }
+ 
+-               Map var12 = HePosUtils.getItemFrameKitPosMap(6);
++               Map<ItemBo, BlockPos> var12 = HePosUtils.getItemFrameKitPosMap(6);
+                if (var12.isEmpty()) {
+                   this.warning("未识别到附魔书");
+                   this.toggle();
+@@ -586,7 +586,7 @@
+                if (var4.containsAll(var2)) {
+                   this.delayNext(Steps.PUT_ITEM);
+                } else {
+-                  HashSet var5 = new HashSet(var2);
++                  Set var5 = new HashSet(var2);
+                   var5.removeAll(var4);
+                   EnchantmentMargeNode var6 = EnchantmentUtils.bestStepSimple(var1, var5);
+                   this.getSlotOrMarge(var6);
+@@ -690,4 +690,5 @@
+       super.onDeactivate();
+       LotusUtils.disableKillAura();
+    }
++
+ }
+diff -ruN decompiled/com/xiaohe66/mc/meteor/lotus/modules/AutoHelmet.java decompiled.new/com/xiaohe66/mc/meteor/lotus/modules/AutoHelmet.java
+--- decompiled/com/xiaohe66/mc/meteor/lotus/modules/AutoHelmet.java	2026-10-04 16:27:58.582190051 +0800
++++ decompiled.new/com/xiaohe66/mc/meteor/lotus/modules/AutoHelmet.java	2026-10-04 16:27:43.903572668 +0800
+@@ -71,10 +71,10 @@
+                      return;
+                   }
+ 
+-                  ItemStack var5 = this.findPlayerStack(var1 -> var1.getItem() == Items.GOLDEN_HELMET && !this.hasAvoidedEnchantment());
++                  ItemStack var5 = this.findPlayerStack(itemStack -> itemStack.getItem() == Items.GOLDEN_HELMET && !this.hasAvoidedEnchantment());
+                   if (var5.isEmpty()) {
+                      var5 = this.findPlayerStack(
+-                        var1 -> (var1.getItem() == Items.DIAMOND_HELMET || var1.getItem() == Items.NETHERITE_HELMET)
++                        itemStack -> (itemStack.getItem() == Items.DIAMOND_HELMET || itemStack.getItem() == Items.NETHERITE_HELMET)
+                            && !this.hasAvoidedEnchantment()
+                      );
+                   }
+@@ -94,7 +94,7 @@
+                   }
+ 
+                   ItemStack var6 = this.findPlayerStack(
+-                     var1 -> (var1.getItem() == Items.DIAMOND_HELMET || var1.getItem() == Items.NETHERITE_HELMET) && !this.hasAvoidedEnchantment()
++                     itemStack -> (itemStack.getItem() == Items.DIAMOND_HELMET || itemStack.getItem() == Items.NETHERITE_HELMET) && !this.hasAvoidedEnchantment()
+                   );
+                   if (!var6.isEmpty() && var4 != var6.getItem()) {
+                      if (this.ignoreEmpty.get() && var4 == Items.AIR) {
+diff -ruN decompiled/com/xiaohe66/mc/meteor/lotus/modules/AutoKit.java decompiled.new/com/xiaohe66/mc/meteor/lotus/modules/AutoKit.java
+--- decompiled/com/xiaohe66/mc/meteor/lotus/modules/AutoKit.java	2026-10-04 16:27:58.717482957 +0800
++++ decompiled.new/com/xiaohe66/mc/meteor/lotus/modules/AutoKit.java	2026-10-04 16:27:43.903295304 +0800
+@@ -277,7 +277,7 @@
+          } else {
+             Set var17 = this.needItemMap.keySet();
+             Map var18 = HeInvUtils.countItems(this.warehouseHelper.getLockedSlots(), var17);
+-            HashSet var7 = new HashSet();
++            Set<ItemBo> var7 = new HashSet<>();
+ 
+             for (Entry var9 : this.needItemMap.entrySet()) {
+                ItemBo var10 = (ItemBo)var9.getKey();
+@@ -382,11 +382,11 @@
+                this.closeScreen();
+                this.gotoBtnPos(this.miscKitPos, "<放" + var1.getItem().getName() + ">距离不够, 尝试移动", Steps.PUT_ITEM);
+             } else {
+-               this.openChest(this.miscKitPos.getKitPos(), var3 -> {
++               this.openChest(this.miscKitPos.getKitPos(), var3x -> {
+                   if (this.hasScreenFull()) {
+                      this.setBreakFullKit();
+                   } else {
+-                     ItemStack var4 = var3.getSlot(this.itemIndex).getStack();
++                     ItemStack var4 = var3x.getSlot(this.itemIndex).getStack();
+                      if (var4.isEmpty()) {
+                         int var5 = this.getCurPlayerSlot();
+                         if (var1.getCount() == var2.getCount()) {
+diff -ruN decompiled/com/xiaohe66/mc/meteor/lotus/modules/AutoMapCopy.java decompiled.new/com/xiaohe66/mc/meteor/lotus/modules/AutoMapCopy.java
+--- decompiled/com/xiaohe66/mc/meteor/lotus/modules/AutoMapCopy.java	2026-10-04 16:27:58.386766391 +0800
++++ decompiled.new/com/xiaohe66/mc/meteor/lotus/modules/AutoMapCopy.java	2026-10-04 16:27:43.903524652 +0800
+@@ -15,6 +15,7 @@
+ import java.util.ArrayList;
+ import java.util.HashSet;
+ import java.util.Set;
++import java.util.List;
+ import meteordevelopment.meteorclient.utils.misc.Names;
+ import meteordevelopment.meteorclient.utils.player.InvUtils;
+ import meteordevelopment.meteorclient.utils.player.SlotUtils;
+@@ -193,7 +194,7 @@
+ 
+    private boolean identifyBundles() {
+       PlayerInventory var1 = this.getPlayerInventory();
+-      ArrayList var2 = new ArrayList();
++      List var2 = new ArrayList();
+ 
+       for (int var3 = 0; var3 < 36; var3++) {
+          if (var1.getStack(var3).getItem() instanceof BundleItem) {
+@@ -259,7 +260,7 @@
+    }
+ 
+    private Set<Object> bundleSet(ItemStack stack) {
+-      HashSet var2 = new HashSet();
++      Set var2 = new HashSet();
+       BundleContentsComponent var3 = (BundleContentsComponent)stack.get(DataComponentTypes.BUNDLE_CONTENTS);
+       if (var3 != null) {
+          for (ItemStack var5 : var3.iterate()) {
+diff -ruN decompiled/com/xiaohe66/mc/meteor/lotus/modules/AutoPlaceMap.java decompiled.new/com/xiaohe66/mc/meteor/lotus/modules/AutoPlaceMap.java
+--- decompiled/com/xiaohe66/mc/meteor/lotus/modules/AutoPlaceMap.java	2026-10-04 16:27:58.388554232 +0800
++++ decompiled.new/com/xiaohe66/mc/meteor/lotus/modules/AutoPlaceMap.java	2026-10-04 16:27:43.903356849 +0800
+@@ -37,6 +37,7 @@
+ import meteordevelopment.meteorclient.utils.world.BlockUtils;
+ import meteordevelopment.orbit.EventHandler;
+ import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
++import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents.EndTick;
+ 
+ public class AutoPlaceMap extends StepModule {
+    private final Setting<AutoPlaceOrder> placeOrder = this.sgGeneral
+@@ -89,7 +90,7 @@
+    }
+ 
+    private void place() {
+-      HashMap var1 = new HashMap();
++      Map<String, Integer> var1 = new HashMap<>();
+ 
+       for (PlaceMapPos var3 : this.placePosList) {
+          ItemFrameEntity var4 = this.getItemFrameAtPosition(var3.getBlockPos());
+@@ -176,7 +177,7 @@
+          }
+       }
+ 
+-      HashSet var5 = new HashSet();
++      Set var5 = new HashSet();
+       needCount.forEach((var1, var2x) -> {
+          if (var2x > 0) {
+             var5.add(var1);
+@@ -309,7 +310,7 @@
+          }
+       }
+ 
+-      ArrayList var8 = new ArrayList();
++      List var8 = new ArrayList();
+ 
+       for (int var9 = 0; var9 < 36; var9++) {
+          ItemStack var11 = this.getItemStack(var9);
+diff -ruN decompiled/com/xiaohe66/mc/meteor/lotus/modules/AutoPrinterMap.java decompiled.new/com/xiaohe66/mc/meteor/lotus/modules/AutoPrinterMap.java
+--- decompiled/com/xiaohe66/mc/meteor/lotus/modules/AutoPrinterMap.java	2026-10-04 16:27:58.377946123 +0800
++++ decompiled.new/com/xiaohe66/mc/meteor/lotus/modules/AutoPrinterMap.java	2026-10-04 16:27:43.903369978 +0800
+@@ -181,8 +181,8 @@
+       while (true) {
+          List var2 = this.printRows.get(this.currentRow);
+          this.currentPrintPos = (BlockPos)var2.get(this.rowIndex);
+-         List var3 = this.getScanPositions(this.currentPrintPos);
+-         ArrayList var1 = new ArrayList(var3.size());
++         List<BlockPos> var3 = this.getScanPositions(this.currentPrintPos);
++         List<BlockPos> var1 = new ArrayList<BlockPos>(var3.size());
+ 
+          for (BlockPos var5 : var3) {
+             BlockState var6 = this.schematicWorld.getBlockState(var5);
+@@ -770,7 +770,7 @@
+ 
+    private Map<Item, Integer> countInventoryCarpets() {
+       PlayerInventory var1 = this.mc.player.getInventory();
+-      HashMap var2 = new HashMap();
++      Map<Item, Integer> var2 = new HashMap<Item, Integer>();
+ 
+       for (int var3 = 0; var3 < 36; var3++) {
+          ItemStack var4 = var1.getStack(var3);
+@@ -853,7 +853,7 @@
+                var5.getY() + 4,
+                var5.getZ() + var6
+             );
+-            List var8 = this.mc.world.getEntitiesByClass(ItemFrameEntity.class, var7, var0 -> !var0.getHeldItemStack().isEmpty());
++            List<ItemFrameEntity> var8 = this.mc.world.getEntitiesByClass(ItemFrameEntity.class, var7, var0 -> !var0.getHeldItemStack().isEmpty());
+             this.itemChestPosMap.clear();
+ 
+             for (ItemFrameEntity var10 : var8) {
+@@ -891,7 +891,7 @@
+                   if (this.anvilPos == null) {
+                      this.warning("未识别到<铁砧>");
+                   } else if (this.itemChestPosMap.size() < HeItemUtils.CARPETS.size()) {
+-                     ArrayList var19 = new ArrayList<>(HeItemUtils.CARPETS);
++                     List<Item> var19 = new ArrayList<Item>(HeItemUtils.CARPETS);
+ 
+                      for (Item var24 : this.itemChestPosMap.keySet()) {
+                         var19.remove(var24);
+@@ -908,7 +908,7 @@
+                      int var26 = 2;
+ 
+                      while (true) {
+-                        ArrayList var28 = new ArrayList();
++                        List var28 = new ArrayList();
+ 
+                         for (byte var30 = var23; var30 <= var25; var30 += var18) {
+                            var28.add(this.mapOrigin.add(var30, 0, var26));
+@@ -919,7 +919,7 @@
+                         var26 += var20;
+                         if (var26 >= 128) {
+                            if (var26 < 130) {
+-                              ArrayList var32 = new ArrayList();
++                              List var32 = new ArrayList();
+ 
+                               for (byte var35 = var25; var35 >= 0; var35 -= var18) {
+                                  var32.add(this.mapOrigin.add(var35, 0, var25));
+@@ -931,7 +931,7 @@
+                            break;
+                         }
+ 
+-                        ArrayList var31 = new ArrayList();
++                        List var31 = new ArrayList();
+ 
+                         for (byte var33 = var25; var33 >= 0; var33 -= var18) {
+                            var31.add(this.mapOrigin.add(var33, 0, var26));
+@@ -942,7 +942,7 @@
+                         var26 += var20;
+                         if (var26 >= 128) {
+                            if (var26 < 130) {
+-                              ArrayList var34 = new ArrayList();
++                              List var34 = new ArrayList();
+ 
+                               for (byte var36 = var23; var36 < 128; var36 += var18) {
+                                  var34.add(this.mapOrigin.add(var36, 0, var25));
+@@ -986,7 +986,7 @@
+ 
+    private List<BlockPos> getScanPositions(BlockPos pos) {
+       byte var2 = 5;
+-      ArrayList var3 = new ArrayList((2 + var2 + 1) * var2);
++      List var3 = new ArrayList((2 + var2 + 1) * var2);
+       if (this.currentRow % 2 == 0) {
+          int var4 = Math.max(-2 - var2, this.mapOrigin.getX() - pos.getX());
+ 
+@@ -1009,7 +1009,7 @@
+    }
+ 
+    private List<BlockPos> getNeededPositions(BlockPos pos) {
+-      ArrayList var2 = new ArrayList();
++      List var2 = new ArrayList();
+       if (this.currentRow % 2 == 0) {
+          for (int var3 = -2; var3 <= 2; var3++) {
+             this.collectNeededPositions(pos, 2, var3, var2);
+@@ -1137,7 +1137,7 @@
+    }
+ 
+    private void updateSchematicNames(String pathValue) {
+-      Collection var2 = this.listLitematicFiles();
++      Collection<File> var2 = this.listLitematicFiles();
+       String var3 = var2.stream().map(File::getName).map(var0 -> {
+          int var1 = var0.indexOf(46);
+          return var1 > 0 ? var0.substring(0, var1) : var0;
+@@ -1183,4 +1183,5 @@
+       LotusUtils.disableFreeLook();
+       this.resetState();
+    }
++
+ }
+diff -ruN decompiled/com/xiaohe66/mc/meteor/lotus/modules/AutoStockUp.java decompiled.new/com/xiaohe66/mc/meteor/lotus/modules/AutoStockUp.java
+--- decompiled/com/xiaohe66/mc/meteor/lotus/modules/AutoStockUp.java	2026-10-04 16:27:58.399242470 +0800
++++ decompiled.new/com/xiaohe66/mc/meteor/lotus/modules/AutoStockUp.java	2026-10-04 16:27:43.903266005 +0800
+@@ -119,10 +119,10 @@
+          if (this.mc.player != null && this.mc.world != null) {
+             this.clear();
+             this.checkCounter = 0;
+-            Map var2 = HePosUtils.scanFramesPiston(this.scanRange.get(), 4);
++            Map<ItemBo, StoragePos> var2 = HePosUtils.scanFramesPiston(this.scanRange.get(), 4);
+             this.mappedItemPositions.clear();
+             AutoClearUp var3 = Modules.get().get(AutoClearUp.class);
+-            Map var4 = var3.getEnabledMappings();
++            Map<Item, ClearUpMapping> var4 = var3.getEnabledMappings();
+ 
+             for (Entry var6 : var4.entrySet()) {
+                ClearUpMapping var7 = (ClearUpMapping)var6.getValue();
+@@ -155,11 +155,11 @@
+                } else {
+                   SchematicPlacement var12 = DataManager.getSchematicPlacementManager().getSelectedSchematicPlacement();
+                   if (var12 != null && var12.isEnabled()) {
+-                     List var14 = this.getMaterialList(var12);
++                     List<MaterialListEntry> var14 = this.getMaterialList(var12);
+                      if (var14 == null) {
+                         this.warning("投影世界未加载");
+                      } else {
+-                        HashMap var16 = new HashMap();
++                        Map<ItemBo, Integer> var16 = new HashMap<>();
+ 
+                         for (MaterialListEntry var19 : var14) {
+                            ItemBo var20 = new ItemBo(var19.getStack());
+@@ -172,7 +172,7 @@
+                            this.needed.clear();
+                            var16.entrySet()
+                               .stream()
+-                              .sorted(Comparator.comparingInt(Entry::getValue))
++                              .sorted(Comparator.comparingInt(Entry<ItemBo, Integer>::getValue))
+                               .forEach(var1 -> this.needed.put((ItemBo)var1.getKey(), (Integer)var1.getValue()));
+                            String var18 = this.needed
+                               .keySet()
+@@ -206,7 +206,7 @@
+ 
+       Object2IntOpenHashMap var3 = new Object2IntOpenHashMap();
+       BlockPos.Mutable var4 = new BlockPos.Mutable();
+-      UnmodifiableIterator var5 = placement.getSubRegionBoxes(RequiredEnabled.PLACEMENT_ENABLED).values().iterator();
++      Iterator var5 = placement.getSubRegionBoxes(RequiredEnabled.PLACEMENT_ENABLED).values().iterator();
+ 
+       while (var5.hasNext()) {
+          Box var6 = (Box)var5.next();
+@@ -280,7 +280,7 @@
+          }
+ 
+          this.openChest(var1, var1x -> {
+-            HashMap var2x = new HashMap();
++            Map<ItemBo, Integer> var2x = new HashMap<>();
+             int var3 = 0;
+ 
+             for (int var4 = this.getScreenMainSize(); var3 < var4; var3++) {
+@@ -438,7 +438,7 @@
+             return false;
+          }
+ 
+-         Map var2x = var1x.readItemQtyMap();
++         Map<ItemBo, Integer> var2x = var1x.readItemQtyMap();
+ 
+          for (ItemBo var4 : var2x.keySet()) {
+             if (this.needed.containsKey(var4)) {
+diff -ruN decompiled/com/xiaohe66/mc/meteor/lotus/modules/BoxPreviewRenderer.java decompiled.new/com/xiaohe66/mc/meteor/lotus/modules/BoxPreviewRenderer.java
+--- decompiled/com/xiaohe66/mc/meteor/lotus/modules/BoxPreviewRenderer.java	2026-10-04 16:27:58.531240069 +0800
++++ decompiled.new/com/xiaohe66/mc/meteor/lotus/modules/BoxPreviewRenderer.java	2026-10-04 16:27:43.903417746 +0800
+@@ -158,7 +158,7 @@
+       TextRenderer var4 = MeteorClient.mc.textRenderer;
+       BundleContentsComponent var5 = (BundleContentsComponent)var3.get(DataComponentTypes.BUNDLE_CONTENTS);
+       boolean var6 = !HeItemUtils.isShulkerBox(var3.getItem()) && var5 != null && !var5.isEmpty();
+-      ArrayList var7 = new ArrayList();
++      List var7 = new ArrayList();
+ 
+       for (Text var9 : Screen.getTooltipFromItem(MeteorClient.mc, var3)) {
+          var7.add(TooltipComponent.of(var9.asOrderedText()));
+@@ -171,21 +171,21 @@
+          var7.add(new ContainerTooltipComponent(this.containerStacks, Utils.getShulkerColor(var3)));
+       }
+ 
+-      TooltipPositioner var11 = (var1, var2x, var3, var4, var5, var6) -> {
++      TooltipPositioner var11 = (var1x, var2x, var3x, var4x, var5x, var6x) -> {
+          int var7x = var2.x + 12;
+          int var8 = var2.y - 12;
+-         if (var7x + var5 > var1) {
+-            var7x = Math.max(var7x - 24 - var5, 4);
++         if (var7x + var5x > var1x) {
++            var7x = Math.max(var7x - 24 - var5x, 4);
+          }
+ 
+-         if (var8 + var6 + 3 > var2x) {
+-            var8 = var2x - var6 - 3;
++         if (var8 + var6x + 3 > var2x) {
++            var8 = var2x - var6x - 3;
+          }
+ 
+          var2.tx = var7x;
+          var2.ty = var8;
+-         var2.tw = var5;
+-         var2.th = var6;
++         var2.tw = var5x;
++         var2.th = var6x;
+          return new Vector2i(var7x, var8);
+       };
+       var1.drawTooltipImmediately(var4, var7, var2.x, var2.y, var11, (Identifier)var3.get(DataComponentTypes.TOOLTIP_STYLE));
+diff -ruN decompiled/com/xiaohe66/mc/meteor/lotus/modules/ContainerMarkRenderer.java decompiled.new/com/xiaohe66/mc/meteor/lotus/modules/ContainerMarkRenderer.java
+--- decompiled/com/xiaohe66/mc/meteor/lotus/modules/ContainerMarkRenderer.java	2026-10-04 16:27:58.651320900 +0800
++++ decompiled.new/com/xiaohe66/mc/meteor/lotus/modules/ContainerMarkRenderer.java	2026-10-04 16:27:43.903249323 +0800
+@@ -291,8 +291,8 @@
+ 
+    private Direction findBestDirection(BlockPos blockPos, Vec3d cameraPos) {
+       Vec3d var3 = new Vec3d(blockPos.getX() + 0.5, blockPos.getY() + 0.5, blockPos.getZ() + 0.5);
+-      List var4 = Arrays.stream(Direction.values())
+-         .sorted((var3, var4x) -> Double.compare(this.getDirectionScore(var3, cameraPos, var4x), this.getDirectionScore(var3, cameraPos, var3)))
++      List<Direction> var4 = Arrays.stream(Direction.values())
++         .sorted((var3x, var4x) -> Double.compare(this.getDirectionScore(var3, cameraPos, var4x), this.getDirectionScore(var3, cameraPos, var3x)))
+          .toList();
+ 
+       for (Direction var6 : var4) {
+diff -ruN decompiled/com/xiaohe66/mc/meteor/lotus/modules/ContainerMarkStateManager.java decompiled.new/com/xiaohe66/mc/meteor/lotus/modules/ContainerMarkStateManager.java
+--- decompiled/com/xiaohe66/mc/meteor/lotus/modules/ContainerMarkStateManager.java	2026-10-04 16:27:58.711206710 +0800
++++ decompiled.new/com/xiaohe66/mc/meteor/lotus/modules/ContainerMarkStateManager.java	2026-10-04 16:27:43.903407660 +0800
+@@ -122,7 +122,7 @@
+          ItemStack var6 = var0.getStack(var5);
+          NbtCompound var7 = new NbtCompound();
+          if (var6 != null && !var6.isEmpty()) {
+-            ItemStack.OPTIONAL_CODEC.encodeStart(var1, var6).result().ifPresent(var1 -> var7.put("stack", var1));
++            ItemStack.OPTIONAL_CODEC.encodeStart(var1, var6).result().ifPresent(var8 -> var7.put("stack", var8));
+          }
+ 
+          var4.add(var7);
+diff -ruN decompiled/com/xiaohe66/mc/meteor/lotus/modules/EntityList.java decompiled.new/com/xiaohe66/mc/meteor/lotus/modules/EntityList.java
+--- decompiled/com/xiaohe66/mc/meteor/lotus/modules/EntityList.java	2026-10-04 16:27:58.391284725 +0800
++++ decompiled.new/com/xiaohe66/mc/meteor/lotus/modules/EntityList.java	2026-10-04 16:27:43.903501334 +0800
+@@ -500,7 +500,7 @@
+       ItemStack var4 = itemEntity.getStack();
+       Item var5 = var4.getItem();
+       if (!this.blackListSet.contains(var5)) {
+-         Map var6;
++         Map<Item, ItemWarp> var6;
+          if (this.items1Set.contains(var5)) {
+             var6 = this.items1Map;
+          } else if (this.items2Set.contains(var5)) {
+diff -ruN decompiled/com/xiaohe66/mc/meteor/lotus/modules/i18n/I18nManager.java decompiled.new/com/xiaohe66/mc/meteor/lotus/modules/i18n/I18nManager.java
+--- decompiled/com/xiaohe66/mc/meteor/lotus/modules/i18n/I18nManager.java	2026-10-04 16:27:58.779786026 +0800
++++ decompiled.new/com/xiaohe66/mc/meteor/lotus/modules/i18n/I18nManager.java	2026-10-04 16:27:43.903867541 +0800
+@@ -151,7 +151,7 @@
+       } else {
+          int var2 = 0;
+ 
+-         try (Stream var3 = Files.list(this.getI18nDir())) {
++         try (Stream<Path> var3 = Files.list(this.getI18nDir())) {
+             for (Path var6 : var3.filter(
+                   var1 -> {
+                      String var2x = var1.getFileName().toString();
+@@ -232,11 +232,11 @@
+    }
+ 
+    public String[] getLanguages() {
+-      ArrayList var1 = new ArrayList();
++      List<String> var1 = new ArrayList<>();
+ 
+-      try (Stream var2 = Files.list(this.getI18nDir())) {
+-         var2.forEach(var1 -> {
+-            String var2x = var1.getFileName().toString();
++      try (Stream<Path> var2 = Files.list(this.getI18nDir())) {
++         var2.forEach(var8 -> {
++            String var2x = var8.getFileName().toString();
+             if (var2x.startsWith("Lotus-i18n-") && var2x.endsWith(".properties") && !var2x.equals("Lotus-i18n-origin.properties")) {
+                String var3 = var2x.substring("Lotus-i18n-".length());
+                String var4 = var3.substring(0, var3.length() - 11);
+diff -ruN decompiled/com/xiaohe66/mc/meteor/lotus/modules/ItemClearUp.java decompiled.new/com/xiaohe66/mc/meteor/lotus/modules/ItemClearUp.java
+--- decompiled/com/xiaohe66/mc/meteor/lotus/modules/ItemClearUp.java	2026-10-04 16:27:58.417033463 +0800
++++ decompiled.new/com/xiaohe66/mc/meteor/lotus/modules/ItemClearUp.java	2026-10-04 16:27:43.903882833 +0800
+@@ -29,6 +29,7 @@
+ import java.util.List;
+ import java.util.Set;
+ import java.util.Map.Entry;
++import java.util.Map;
+ import meteordevelopment.meteorclient.events.world.TickEvent.Post;
+ import meteordevelopment.meteorclient.settings.Setting;
+ import meteordevelopment.meteorclient.settings.SettingGroup;
+@@ -133,18 +134,18 @@
+    public void a() {
+       if (this.mc.currentScreen instanceof HandledScreen) {
+          ScreenHandler var1 = this.mc.player.currentScreenHandler;
+-         List var2 = this.getSortableSlots();
++         List<Integer> var2 = this.getSortableSlots();
+          if (!var2.isEmpty()) {
+             int var3 = var2.size();
+-            ArrayList var4 = new ArrayList(var3);
++            List<ItemStack> var4 = new ArrayList<ItemStack>(var3);
+ 
+             for (Integer var6 : var2) {
+                var4.add(var1.getSlot(var6).getStack().copy());
+             }
+ 
+             this.clearQueue();
+-            ArrayList var12 = new ArrayList();
+-            ArrayList var13 = new ArrayList(var3);
++            List var12 = new ArrayList();
++            List var13 = new ArrayList(var3);
+ 
+             for (ItemStack var8 : var4) {
+                if (!var8.isEmpty() && HeItemUtils.isBundle(var8.getItem())) {
+@@ -160,7 +161,7 @@
+                this.placeBundleStacks(var2, var4, var12, var14.size());
+             }
+ 
+-            ArrayList var9;
++            List var9;
+             List var15;
+             if (var12.isEmpty()) {
+                var15 = var2;
+@@ -372,7 +373,7 @@
+       }
+ 
+       Set var5 = LotusUtils.getLockedSlots();
+-      ArrayList var6 = new ArrayList();
++      List var6 = new ArrayList();
+       int var7 = 0;
+ 
+       for (int var8 = var1; var8 < var2; var7++) {
+@@ -397,7 +398,7 @@
+    }
+ 
+    private List<ItemStack> mergeAndSortItemStacks(List<ItemStack> items) {
+-      HashMap var2 = new HashMap();
++      Map<ItemBo, ItemStack> var2 = new HashMap<ItemBo, ItemStack>();
+ 
+       for (ItemStack var4 : items) {
+          if (!var4.isEmpty()) {
+@@ -412,7 +413,7 @@
+          }
+       }
+ 
+-      ArrayList var10 = new ArrayList();
++      List var10 = new ArrayList();
+ 
+       for (Entry var12 : var2.entrySet()) {
+          ItemStack var13 = (ItemStack)var12.getValue();
+diff -ruN decompiled/com/xiaohe66/mc/meteor/lotus/modules/KitSpreadRenderer.java decompiled.new/com/xiaohe66/mc/meteor/lotus/modules/KitSpreadRenderer.java
+--- decompiled/com/xiaohe66/mc/meteor/lotus/modules/KitSpreadRenderer.java	2026-10-04 16:27:58.587313175 +0800
++++ decompiled.new/com/xiaohe66/mc/meteor/lotus/modules/KitSpreadRenderer.java	2026-10-04 16:27:43.903562433 +0800
+@@ -41,7 +41,7 @@
+    }
+ 
+    public void onOpenScreen(ScreenRenderEvent event) {
+-      List var2 = this.collectReaders();
++      List<ShulkerBoxReader> var2 = this.collectReaders();
+       if (!var2.isEmpty()) {
+          if (this.lastSyncId != this.mc.player.currentScreenHandler.syncId) {
+             this.scrollOffset = 0;
+@@ -60,7 +60,7 @@
+          ItemStack var9 = ItemStack.EMPTY;
+ 
+          for (ShulkerBoxReader var11 : var2) {
+-            List var12 = this.scale.get() ? var11.getCondensed() : new ArrayList<>(var11.getStacks());
++            List<ItemStack> var12 = this.scale.get() ? var11.getCondensed() : new ArrayList<>(var11.getStacks());
+             if (!this.scale.get()) {
+                while (var12.size() < 27) {
+                   var12.add(ItemStack.EMPTY);
+@@ -117,12 +117,12 @@
+    }
+ 
+    public void onMouseScroll(MouseScrollEvent event) {
+-      List var2 = this.collectReaders();
++      List<ShulkerBoxReader> var2 = this.collectReaders();
+       if (!var2.isEmpty()) {
+          float var3 = 0.0F;
+ 
+          for (ShulkerBoxReader var5 : var2) {
+-            List var6 = this.scale.get() ? var5.getCondensed() : var5.getStacks();
++            List<ItemStack> var6 = this.scale.get() ? var5.getCondensed() : var5.getStacks();
+             int var7 = this.scale.get() ? (int)var6.stream().filter(var0 -> !var0.isEmpty()).count() : 27;
+             int var8 = Math.max(1, (var7 - 1) / 9 + 1);
+             var3 += var8 * 18 + 4 + this.spacing.get();
+@@ -136,7 +136,7 @@
+    }
+ 
+    private List<ShulkerBoxReader> collectReaders() {
+-      ArrayList var1 = new ArrayList();
++      List var1 = new ArrayList();
+ 
+       for (ItemStack var3 : HeInvUtils.findAndMargeShulkerBox()) {
+          ShulkerBoxReader var4 = new ShulkerBoxReader(var3);
+diff -ruN decompiled/com/xiaohe66/mc/meteor/lotus/modules/Printer.java decompiled.new/com/xiaohe66/mc/meteor/lotus/modules/Printer.java
+--- decompiled/com/xiaohe66/mc/meteor/lotus/modules/Printer.java	2026-10-04 16:27:58.414518170 +0800
++++ decompiled.new/com/xiaohe66/mc/meteor/lotus/modules/Printer.java	2026-10-04 16:27:43.903308390 +0800
+@@ -356,14 +356,14 @@
+    }
+ 
+    private List<PrinterBlockState> getAntiMobPlaceBlocks() {
+-      List var1 = this.antiMobBlocks.get();
++      List<Block> var1 = this.antiMobBlocks.get();
+       List var2 = var1.stream()
+          .<BlockState>map(Block::getDefaultState)
+          .map(var0 -> var0.getBlock() instanceof SlabBlock ? (BlockState)var0.with(SlabBlock.TYPE, SlabType.BOTTOM) : var0)
+          .toList();
+       int var3 = (int)Math.ceil(this.printingRange.get());
+       double var4 = this.printingRange.get() * this.printingRange.get();
+-      ArrayList var6 = new ArrayList();
++      List var6 = new ArrayList();
+       BlockPos var7 = this.mc.player.getBlockPos();
+ 
+       for (int var8 = -var3; var8 <= var3; var8++) {
+@@ -401,11 +401,11 @@
+    }
+ 
+    private List<PrinterBlockState> getPlatformPlaceBlocks() {
+-      ArrayList var1 = new ArrayList();
++      List var1 = new ArrayList();
+       BlockPos var2 = this.getPlatformCenterPos();
+       Vec3d var3 = this.mc.player.getEyePos();
+       double var4 = this.printingRange.get() * this.printingRange.get();
+-      List var6 = this.platformBlocks.get();
++      List<Block> var6 = this.platformBlocks.get();
+       SlabType var7 = this.topSlab.get() ? SlabType.TOP : SlabType.BOTTOM;
+       List var8 = var6.stream()
+          .<BlockState>map(Block::getDefaultState)
+@@ -447,7 +447,7 @@
+          Vec3d var4 = var2.toCenterPos();
+          boolean var5 = var1.getX() < var4.getX();
+          boolean var6 = var1.getZ() < var4.getZ();
+-         ArrayList var7 = new ArrayList(4);
++         List<BlockPos> var7 = new ArrayList(4);
+          var7.add(var2);
+          if (var5 && var6) {
+             var7.add(var2.west());
+@@ -481,14 +481,14 @@
+    private List<PrinterBlockState> getSchematicPlaceBlocks() {
+       int var1 = (int)Math.ceil(this.printingRange.get());
+       double var2 = this.printingRange.get() * this.printingRange.get();
+-      ArrayList var4 = new ArrayList();
+-      List var5;
++      List var4 = new ArrayList();
++      List<BlockPos> var5;
+       if (this.blockPosSupplier != null) {
+          var5 = this.blockPosSupplier.get();
+       } else {
+          int var6 = var1 * 2 + 1;
+          BlockPos var7 = this.mc.player.getBlockPos();
+-         var5 = new ArrayList(var6 * var6 * var6);
++         var5 = new ArrayList<BlockPos>(var6 * var6 * var6);
+ 
+          for (int var8 = -var1; var8 < var1; var8++) {
+             for (int var9 = -var1; var9 <= var1; var9++) {
+diff -ruN decompiled/com/xiaohe66/mc/meteor/lotus/modules/RedstoneAssist.java decompiled.new/com/xiaohe66/mc/meteor/lotus/modules/RedstoneAssist.java
+--- decompiled/com/xiaohe66/mc/meteor/lotus/modules/RedstoneAssist.java	2026-10-04 16:27:58.660791303 +0800
++++ decompiled.new/com/xiaohe66/mc/meteor/lotus/modules/RedstoneAssist.java	2026-10-04 16:27:43.903545875 +0800
+@@ -179,7 +179,7 @@
+                double var8 = var4.getY() + 0.5;
+                double var10 = var4.getZ() + 0.5;
+                double var12 = (double)var5 * var5;
+-               ArrayList var14 = new ArrayList();
++               List var14 = new ArrayList();
+                BlockPos.Mutable var15 = new BlockPos.Mutable();
+                int var16 = var4.getX() - var5;
+                int var17 = var4.getX() + var5;
+@@ -421,7 +421,7 @@
+    }
+ 
+    private void renderSpawnableBlocks(Renderer3D renderer3D, SphereConfig config) {
+-      List var3 = this.spawnableBlocksMap.get(config);
++      List<BlockPos> var3 = this.spawnableBlocksMap.get(config);
+       if (var3 != null && !var3.isEmpty()) {
+          Color var4 = config.spawnableBlockColor.get();
+          Color var5 = new Color(var4.r, var4.g, var4.b, Math.min(255, var4.a + 100));
+@@ -430,9 +430,9 @@
+          double var9 = var6.y;
+          double var11 = var6.z;
+          int var13 = Math.min(var3.size(), config.renderLimit.get());
+-         ArrayList var14 = new ArrayList(var3);
+-         var14.sort((var6, var7x) -> {
+-            double var8 = var6.getSquaredDistance(var7, var9, var11);
++         List<BlockPos> var14 = new ArrayList<BlockPos>(var3);
++         var14.sort((var6x, var7x) -> {
++            double var8 = var6x.getSquaredDistance(var7, var9, var11);
+             double var10 = var7x.getSquaredDistance(var7, var9, var11);
+             return Double.compare(var8, var10);
+          });
+diff -ruN decompiled/com/xiaohe66/mc/meteor/lotus/modules/spiral/SpiralNavigator.java decompiled.new/com/xiaohe66/mc/meteor/lotus/modules/spiral/SpiralNavigator.java
+--- decompiled/com/xiaohe66/mc/meteor/lotus/modules/spiral/SpiralNavigator.java	2026-10-04 16:27:58.799991179 +0800
++++ decompiled.new/com/xiaohe66/mc/meteor/lotus/modules/spiral/SpiralNavigator.java	2026-10-04 16:27:43.903955995 +0800
+@@ -29,7 +29,7 @@
+    public void reset(double centerX, double centerZ, double radius, boolean clockwise) {
+       this.centerX = centerX;
+       this.centerZ = centerZ;
+-      this.radius = radiusx;
++      this.radius = radius;
+       this.clockwise = clockwise;
+       this.currentAngle = 0.0;
+    }
+@@ -119,8 +119,8 @@
+ 
+       while (var7 < maxDistance && var11++ < 4096) {
+          double var12 = clockwise ? var9 : -var9;
+-         double var14 = Math.max(0.0, radiusx * var12);
+-         double var16 = 1.5 / Math.max(1.0E-6, Math.sqrt(var14 * var14 + radiusx * radiusx));
++         double var14 = Math.max(0.0, radius * var12);
++         double var16 = 1.5 / Math.max(1.0E-6, Math.sqrt(var14 * var14 + radius * radius));
+          var16 = clampAbs(var16, 1.0E-4, 0.25);
+          double var18 = clockwise ? var16 : -var16;
+          var7 += 1.5;
+@@ -147,7 +147,7 @@
+ 
+       for (int var22 = 0; var22 < samples; var22++) {
+          double var23 = startAngle + ((double)var22 / (samples - 1) - 0.5) * 2.0 * searchRange;
+-         double var25 = squaredDistanceTo(var23, radiusx, centerX, centerZ, targetX, targetZ, clockwise);
++         double var25 = squaredDistanceTo(var23, radius, centerX, centerZ, targetX, targetZ, clockwise);
+          if (var25 < var20) {
+             var20 = var25;
+             var18 = var23;
+@@ -160,8 +160,8 @@
+       for (int var26 = 0; var26 < refineRounds; var26++) {
+          double var27 = var35 + (var24 - var35) / 3.0;
+          double var29 = var24 - (var24 - var35) / 3.0;
+-         double var31 = squaredDistanceTo(var27, radiusx, centerX, centerZ, targetX, targetZ, clockwise);
+-         double var33 = squaredDistanceTo(var29, radiusx, centerX, centerZ, targetX, targetZ, clockwise);
++         double var31 = squaredDistanceTo(var27, radius, centerX, centerZ, targetX, targetZ, clockwise);
++         double var33 = squaredDistanceTo(var29, radius, centerX, centerZ, targetX, targetZ, clockwise);
+          if (var31 < var33) {
+             var24 = var29;
+             var18 = var27;
+@@ -177,7 +177,7 @@
+    }
+ 
+    private static double squaredDistanceTo(double angle, double radius, double centerX, double centerZ, double targetX, double targetZ, boolean clockwise) {
+-      double[] var13 = spiralPoint(angle, radiusx, centerX, centerZ, clockwise);
++      double[] var13 = spiralPoint(angle, radius, centerX, centerZ, clockwise);
+       double var14 = var13[0] - targetX;
+       double var16 = var13[1] - targetZ;
+       return var14 * var14 + var16 * var16;
+@@ -211,7 +211,7 @@
+ 
+    public static double[] spiralPoint(double angle, double radius, double centerX, double centerZ, boolean clockwise) {
+       double var9 = clockwise ? angle : -angle;
+-      double var11 = Math.max(0.0, radiusx * var9);
++      double var11 = Math.max(0.0, radius * var9);
+       double var13 = centerX + var11 * Math.cos(angle);
+       double var15 = centerZ + var11 * Math.sin(angle);
+       return new double[]{var13, var15};
+diff -ruN decompiled/com/xiaohe66/mc/meteor/lotus/modules/StorageEspPlus.java decompiled.new/com/xiaohe66/mc/meteor/lotus/modules/StorageEspPlus.java
+--- decompiled/com/xiaohe66/mc/meteor/lotus/modules/StorageEspPlus.java	2026-10-04 16:27:58.389107432 +0800
++++ decompiled.new/com/xiaohe66/mc/meteor/lotus/modules/StorageEspPlus.java	2026-10-04 16:27:43.904001561 +0800
+@@ -98,8 +98,8 @@
+ 
+    private boolean doTestInStructure(BlockEntity blockEntity) {
+       int var2 = this.excludeRange.get() - 1;
+-      List var3 = this.excludeBlock.get();
+-      Set var4 = var3.stream().map(Block::asItem).collect(Collectors.toSet());
++      List<Block> var3 = this.excludeBlock.get();
++      Set<Item> var4 = var3.stream().map(Block::asItem).collect(Collectors.toSet());
+       int var5 = 0;
+       int var6 = 0;
+       BlockPos var7 = blockEntity.getPos();
+diff -ruN decompiled/com/xiaohe66/mc/meteor/lotus/modules/villager/VillagerEntityWarp.java decompiled.new/com/xiaohe66/mc/meteor/lotus/modules/villager/VillagerEntityWarp.java
+--- decompiled/com/xiaohe66/mc/meteor/lotus/modules/villager/VillagerEntityWarp.java	2026-10-04 16:27:58.767777976 +0800
++++ decompiled.new/com/xiaohe66/mc/meteor/lotus/modules/villager/VillagerEntityWarp.java	2026-10-04 16:27:43.903727679 +0800
+@@ -20,12 +20,12 @@
+    private long lastFailTime;
+ 
+    public VillagerEntityWarp(VillagerType villagerType, UUID uuid, BlockPos operatePos) {
+-      this(villagerType, uuidx, operatePos, null, null);
++      this(villagerType, uuid, operatePos, null, null);
+    }
+ 
+    public VillagerEntityWarp(VillagerType villagerType, UUID uuid, BlockPos operatePos, Direction facing, BlockPos workPos) {
+       this.villagerType = villagerType;
+-      this.uuid = uuidx;
++      this.uuid = uuid;
+       this.operatePos = operatePos;
+       this.operatePosCenter = operatePos.toCenterPos();
+       this.facing = facing;
+diff -ruN decompiled/com/xiaohe66/mc/meteor/lotus/modules/VillagerBookRoller.java decompiled.new/com/xiaohe66/mc/meteor/lotus/modules/VillagerBookRoller.java
+--- decompiled/com/xiaohe66/mc/meteor/lotus/modules/VillagerBookRoller.java	2026-10-04 16:27:58.403833984 +0800
++++ decompiled.new/com/xiaohe66/mc/meteor/lotus/modules/VillagerBookRoller.java	2026-10-04 16:27:43.903767784 +0800
+@@ -475,7 +475,7 @@
+    }
+ 
+    private boolean checkAxeReady() {
+-      List var1 = List.of(
++      List<Item> var1 = List.of(
+          Items.NETHERITE_AXE, Items.DIAMOND_AXE, Items.IRON_AXE, Items.GOLDEN_AXE, Items.STONE_AXE, Items.WOODEN_AXE
+       );
+ 
+diff -ruN decompiled/com/xiaohe66/mc/meteor/lotus/modules/VillagerTrader.java decompiled.new/com/xiaohe66/mc/meteor/lotus/modules/VillagerTrader.java
+--- decompiled/com/xiaohe66/mc/meteor/lotus/modules/VillagerTrader.java	2026-10-04 16:27:58.605216029 +0800
++++ decompiled.new/com/xiaohe66/mc/meteor/lotus/modules/VillagerTrader.java	2026-10-04 16:27:43.903453545 +0800
+@@ -190,7 +190,7 @@
+                if (var12 == null) {
+                   this.warning("找不到<绿宝石>补给位置");
+                } else {
+-                  ArrayList var13 = new ArrayList();
++                  List<ItemBo> var13 = new ArrayList<>();
+                   this.fillBuyItemList(var13, this.villagerSettingWarp1);
+                   this.fillBuyItemList(var13, this.villagerSettingWarp2);
+                   this.fillBuyItemList(var13, this.villagerSettingWarp3);
+@@ -461,7 +461,7 @@
+       long var5 = var18 / 24000L;
+       this.printLog("day : " + var5);
+       this.printLog("timeOfDay : " + var3);
+-      List var7;
++      List<VillagerEntityWarp> var7;
+       if (var3 > 9000L) {
+          var7 = this.villagerList
+             .stream()
+@@ -482,7 +482,7 @@
+             .collect(Collectors.toList());
+       }
+ 
+-      Map var8 = var7.stream().collect(Collectors.groupingBy(VillagerEntityWarp::getVillagerType));
++      Map<VillagerType, List<VillagerEntityWarp>> var8 = var7.stream().collect(Collectors.groupingBy(VillagerEntityWarp::getVillagerType));
+       VillagerSettingWarp var9 = null;
+ 
+       for (Entry var11 : this.villagerSettingWarpMap.entrySet()) {
+@@ -548,7 +548,7 @@
+                this.tryNext();
+             }
+          } else {
+-            ItemStack var4 = this.findScreenStack(var1 -> var1.getItem() == this.curTakeItem);
++            ItemStack var4 = this.findScreenStack(var5 -> var5.getItem() == this.curTakeItem);
+             if (var4.isEmpty()) {
+                this.warning("无法补给");
+                this.stop();
+@@ -613,7 +613,7 @@
+ 
+    private void put() {
+       this.openChest(this.curPutPos, var1 -> {
+-         ItemStack var2 = this.findPlayerStack(var1 -> this.curPutVillagerItem.isSameItem(var1));
++         ItemStack var2 = this.findPlayerStack(var4 -> this.curPutVillagerItem.isSameItem(var4));
+          if (var2.isEmpty()) {
+             FindItemResult var3 = InvUtils.findEmpty();
+             if (var3.found()) {
+@@ -640,7 +640,7 @@
+    }
+ 
+    private List<VillagerEntityWarp> getVillagerEntity() {
+-      ArrayList var1 = new ArrayList();
++      List var1 = new ArrayList();
+ 
+       for (Entity var3 : this.mc.world.getEntities()) {
+          if (EntityType.VILLAGER.equals(var3.getType())) {
+diff -ruN decompiled/com/xiaohe66/mc/meteor/lotus/modules/WarehouseModule.java decompiled.new/com/xiaohe66/mc/meteor/lotus/modules/WarehouseModule.java
+--- decompiled/com/xiaohe66/mc/meteor/lotus/modules/WarehouseModule.java	2026-10-04 16:27:58.689364537 +0800
++++ decompiled.new/com/xiaohe66/mc/meteor/lotus/modules/WarehouseModule.java	2026-10-04 16:27:43.903323061 +0800
+@@ -141,7 +141,7 @@
+       if (this.notInOperationRange(var1)) {
+          this.gotoBtnPos(var1, "<拿kit>距离不够，尝试移动", Steps.TAKE_KIT);
+       } else {
+-         this.openChest(var1.getTakePos(), var2 -> {
++         this.openChest(var1.getTakePos(), var4 -> {
+             ShulkerBoxReader var3 = this.findShulkerInScreen(var2);
+             if (var3 == null) {
+                this.error("库存不足");
+diff -ruN decompiled/com/xiaohe66/mc/meteor/lotus/util/ConfigUtils.java decompiled.new/com/xiaohe66/mc/meteor/lotus/util/ConfigUtils.java
+--- decompiled/com/xiaohe66/mc/meteor/lotus/util/ConfigUtils.java	2026-10-04 16:27:58.435683586 +0800
++++ decompiled.new/com/xiaohe66/mc/meteor/lotus/util/ConfigUtils.java	2026-10-04 16:27:43.904049640 +0800
+@@ -20,6 +20,7 @@
+ import java.util.Map;
+ import java.util.Map.Entry;
+ import java.util.stream.Stream;
++import java.util.Set;
+ import meteordevelopment.meteorclient.utils.player.ChatUtils;
+ import org.slf4j.Logger;
+ import org.slf4j.LoggerFactory;
+@@ -50,10 +51,10 @@
+                return null;
+             }
+ 
+-            LinkedHashMap var4 = new LinkedHashMap();
++            Map var4 = new LinkedHashMap();
+ 
+             for (String var6 : var3.keySet()) {
+-               ArrayList var7 = new ArrayList();
++               List var7 = new ArrayList();
+                JsonElement var8 = var3.get(var6);
+                if (var8 != null && var8.isJsonArray()) {
+                   for (JsonElement var10 : var8.getAsJsonArray()) {
+@@ -75,21 +76,21 @@
+    }
+ 
+    public static Map<Item, ClearUpMapping> loadMappings(String path) {
+-      HashMap var1 = new HashMap();
+-      Map var2 = readConfig(path);
++      Map var1 = new HashMap();
++      Map<String, List<String>> var2 = readConfig(path);
+       if (var2 == null) {
+          ChatUtils.warning("散装物品配置加载失败, 请检查文件: " + resolveConfigPath(path));
+          return var1;
+       }
+ 
+-      for (Entry var4 : var2.entrySet()) {
++      for (Entry<String, List<String>> var4 : var2.entrySet()) {
+          Item var5 = parseItem((String)var4.getKey());
+          if (var5 == null) {
+             ChatUtils.warning("无法识别的目标物品: " + (String)var4.getKey());
+          } else {
+-            HashSet var6 = new HashSet();
++            Set var6 = new HashSet();
+ 
+-            for (String var8 : (List)var4.getValue()) {
++            for (String var8 : (List<String>)var4.getValue()) {
+                Item var9 = parseItem(var8);
+                if (var9 == null) {
+                   ChatUtils.warning("无法识别的关联物品: " + var8);
+@@ -106,7 +107,7 @@
+    }
+ 
+    public static void saveMappings(String path, Map<Item, ClearUpMapping> mappings) {
+-      LinkedHashMap var2 = new LinkedHashMap();
++      Map var2 = new LinkedHashMap();
+ 
+       for (ClearUpMapping var4 : mappings.values()) {
+          String var5 = Registries.ITEM.getId(var4.getTargetItem()).getPath();
+@@ -140,9 +141,9 @@
+          return new String[]{"none"};
+       }
+ 
+-      ArrayList var1 = new ArrayList();
++      List<String> var1 = new ArrayList<>();
+ 
+-      try (Stream var2 = Files.list(var0)) {
++      try (Stream<Path> var2 = Files.list(var0)) {
+          var2.filter(var0x -> Files.isRegularFile(var0x))
+             .filter(var0x -> var0x.getFileName().toString().endsWith(".json"))
+             .filter(ConfigUtils::isValidConfig)
+diff -ruN decompiled/com/xiaohe66/mc/meteor/lotus/util/enchantment/impl/EnchantmentMargeNode.java decompiled.new/com/xiaohe66/mc/meteor/lotus/util/enchantment/impl/EnchantmentMargeNode.java
+--- decompiled/com/xiaohe66/mc/meteor/lotus/util/enchantment/impl/EnchantmentMargeNode.java	2026-10-04 16:27:58.840377110 +0800
++++ decompiled.new/com/xiaohe66/mc/meteor/lotus/util/enchantment/impl/EnchantmentMargeNode.java	2026-10-04 16:27:43.904285435 +0800
+@@ -50,7 +50,7 @@
+ 
+    public Set<RegistryKey<Enchantment>> getAllEnchantmentKey() {
+       if (this.allEnchantmentKey == null) {
+-         HashSet var1 = new HashSet();
++         Set var1 = new HashSet();
+          if (this.left instanceof EnchantmentMargeNode var2) {
+             var1.addAll(var2.getAllEnchantmentKey());
+          } else if (this.left instanceof EnchantmentBookNode var3) {
+diff -ruN decompiled/com/xiaohe66/mc/meteor/lotus/util/EnchantmentUtils.java decompiled.new/com/xiaohe66/mc/meteor/lotus/util/EnchantmentUtils.java
+--- decompiled/com/xiaohe66/mc/meteor/lotus/util/EnchantmentUtils.java	2026-10-04 16:27:58.837568893 +0800
++++ decompiled.new/com/xiaohe66/mc/meteor/lotus/util/EnchantmentUtils.java	2026-10-04 16:27:43.904313864 +0800
+@@ -22,6 +22,7 @@
+ import java.util.Optional;
+ import java.util.Set;
+ import java.util.stream.Collectors;
++import java.util.Map;
+ 
+ public class EnchantmentUtils {
+    public static final MinecraftClient mc = MinecraftClient.getInstance();
+@@ -39,7 +40,7 @@
+          return Collections.emptySet();
+       }
+ 
+-      HashSet var3 = new HashSet(var2.getSize());
++      Set var3 = new HashSet(var2.getSize());
+ 
+       for (Entry var5 : var2.getEnchantmentEntries()) {
+          RegistryEntry var6 = (RegistryEntry)var5.getKey();
+@@ -115,15 +116,15 @@
+          return null;
+       }
+ 
+-      LinkedList var3 = new LinkedList(var1);
++      List var3 = new LinkedList(var1);
+       var3.sort(null);
+-      HashMap var4 = new HashMap();
++      Map<Integer, List<EnchantmentNode>> var4 = new HashMap<>();
+       var4.put(0, var3);
+       int var5 = var3.size();
+       EnchantmentNode var6 = var0;
+ 
+       while (var5 > 0) {
+-         List var7 = var4.computeIfAbsent(var6.getRepairCost(), var0 -> new LinkedList());
++         List var7 = var4.computeIfAbsent(var6.getRepairCost(), key -> new LinkedList());
+          if (!var7.isEmpty()) {
+             EnchantmentNode var16 = (EnchantmentNode)var7.removeFirst();
+             var6 = new EnchantmentMargeNode(var6, var16);
+@@ -135,8 +136,8 @@
+             int var8 = 0;
+ 
+             for (int var9 = 0; var9 < var6.getRepairCost(); var9++) {
+-               List var10 = var4.computeIfAbsent(var9, var0 -> new LinkedList());
+-               List var11 = var4.computeIfAbsent(var6.getRepairCost(), var0 -> new LinkedList());
++               List var10 = var4.computeIfAbsent(var9, key -> new LinkedList());
++               List var11 = var4.computeIfAbsent(var6.getRepairCost(), key -> new LinkedList());
+ 
+                while (var10.size() >= 2) {
+                   EnchantmentNode var12 = (EnchantmentNode)var10.removeFirst();
+diff -ruN decompiled/com/xiaohe66/mc/meteor/lotus/util/FontFix.java decompiled.new/com/xiaohe66/mc/meteor/lotus/util/FontFix.java
+--- decompiled/com/xiaohe66/mc/meteor/lotus/util/FontFix.java	2026-10-04 16:27:58.805285828 +0800
++++ decompiled.new/com/xiaohe66/mc/meteor/lotus/util/FontFix.java	2026-10-04 16:27:43.904243836 +0800
+@@ -36,15 +36,15 @@
+    private final int MAX_PACKS = 7;
+ 
+    public FontFix(ByteBuffer fontBuffer, int fontSize) {
+-      this.fontBuffer = fontBufferx;
+-      this.fontSize = fontSizex;
++      this.fontBuffer = fontBuffer;
++      this.fontSize = fontSize;
+       this.fontInfo = STBTTFontinfo.create();
+-      STBTruetype.stbtt_InitFont(this.fontInfo, fontBufferx);
++      STBTruetype.stbtt_InitFont(this.fontInfo, fontBuffer);
+       this.bitmap = BufferUtils.createByteBuffer(4194304);
+       this.packContext = STBTTPackContext.create();
+       STBTruetype.stbtt_PackBegin(this.packContext, this.bitmap, 2048, 2048, 0, 1);
+       this.texture = new Texture(2048, 2048, TextureFormat.RED8, FilterMode.LINEAR, FilterMode.LINEAR);
+-      this.scale = STBTruetype.stbtt_ScaleForPixelHeight(this.fontInfo, fontSizex);
++      this.scale = STBTruetype.stbtt_ScaleForPixelHeight(this.fontInfo, fontSize);
+ 
+       try (MemoryStack var3 = MemoryStack.stackPush()) {
+          IntBuffer var4 = var3.mallocInt(1);
+@@ -141,7 +141,7 @@
+ 
+    private boolean ensureGlyphs(String text) {
+       boolean var2 = false;
+-      ArrayList var3 = null;
++      List var3 = null;
+ 
+       for (int var4 = 0; var4 < text.length(); var4++) {
+          char var5 = text.charAt(var4);
+diff -ruN decompiled/com/xiaohe66/mc/meteor/lotus/util/HeBlockUtils.java decompiled.new/com/xiaohe66/mc/meteor/lotus/util/HeBlockUtils.java
+--- decompiled/com/xiaohe66/mc/meteor/lotus/util/HeBlockUtils.java	2026-10-04 16:27:58.434986365 +0800
++++ decompiled.new/com/xiaohe66/mc/meteor/lotus/util/HeBlockUtils.java	2026-10-04 16:27:43.904076532 +0800
+@@ -83,7 +83,7 @@
+          return false;
+       }
+ 
+-      BlockHitResult var2 = MeteorClient.mc
++      HitResult var2 = MeteorClient.mc
+          .world
+          .raycast(
+             new RaycastContext(MeteorClient.mc.player.getEyePos(), target, RaycastContext.ShapeType.COLLIDER, RaycastContext.FluidHandling.NONE, MeteorClient.mc.player)
+@@ -102,7 +102,7 @@
+ 
+    private static Direction findClickSide(BlockPos pos) {
+       Vec3d var1 = MeteorClient.mc.player.getEyePos();
+-      Set var2 = getVisibleDirections(var1, pos.toCenterPos());
++      Set<Direction> var2 = getVisibleDirections(var1, pos.toCenterPos());
+       Direction var3 = null;
+       double var4 = 1.7976931348623157E308;
+       Direction var6 = null;
+@@ -348,7 +348,7 @@
+    }
+ 
+    public static Direction getSlabPlaceDirection(BlockPos pos, boolean isTopHalf) {
+-      Set var2 = getVisibleDirections(MeteorClient.mc.player.getEyePos(), pos.toCenterPos());
++      Set<Direction> var2 = getVisibleDirections(MeteorClient.mc.player.getEyePos(), pos.toCenterPos());
+       if (var2.remove(Direction.DOWN) && isTopHalf) {
+          BlockState var3 = MeteorClient.mc.world.getBlockState(pos.up());
+          if (isSolid(var3)) {
+@@ -425,7 +425,7 @@
+ 
+    public static List<BlockPos> listPosInSphere(int range, BlockPos pos) {
+       Vec3d var2 = pos.toCenterPos();
+-      ArrayList var3 = new ArrayList();
++      List var3 = new ArrayList();
+ 
+       for (int var4 = pos.getX() - range; var4 < pos.getX() + range; var4++) {
+          for (int var5 = pos.getZ() - range; var5 < pos.getZ() + range; var5++) {
+@@ -442,7 +442,7 @@
+    }
+ 
+    public static List<BlockPos> listPosInSphere(int xRange, int yRange, BlockPos pos) {
+-      ArrayList var3 = new ArrayList();
++      List var3 = new ArrayList();
+ 
+       for (int var4 = pos.getX() - xRange; var4 < pos.getX() + xRange; var4++) {
+          for (int var5 = pos.getZ() - xRange; var5 < pos.getZ() + xRange; var5++) {
+@@ -498,7 +498,7 @@
+    }
+ 
+    private static boolean hasLineOfSight(Vec3d from, Vec3d to) {
+-      BlockHitResult var2 = MeteorClient.mc
++      HitResult var2 = MeteorClient.mc
+          .world
+          .raycast(new RaycastContext(from, to, RaycastContext.ShapeType.COLLIDER, RaycastContext.FluidHandling.NONE, MeteorClient.mc.player));
+       return var2 == null || var2.getType() == HitResult.Type.MISS;
+@@ -587,7 +587,7 @@
+       double var12 = fromX - toX;
+       double var14 = fromY - toY;
+       double var16 = fromZ - toZ;
+-      HashSet var18 = new HashSet(6);
++      Set var18 = new HashSet(6);
+       if (var14 > 0.5) {
+          var18.add(Direction.UP);
+       } else if (var14 < -0.5) {
+diff -ruN decompiled/com/xiaohe66/mc/meteor/lotus/util/HeInvUtils.java decompiled.new/com/xiaohe66/mc/meteor/lotus/util/HeInvUtils.java
+--- decompiled/com/xiaohe66/mc/meteor/lotus/util/HeInvUtils.java	2026-10-04 16:27:58.816959015 +0800
++++ decompiled.new/com/xiaohe66/mc/meteor/lotus/util/HeInvUtils.java	2026-10-04 16:27:43.904167741 +0800
+@@ -46,7 +46,7 @@
+ 
+    public static Map<ItemBo, Integer> countItems(Set<Integer> excludeSlots, Set<ItemBo> filter) {
+       PlayerInventory var2 = mc.player.getInventory();
+-      HashMap var3 = new HashMap();
++      Map<ItemBo, Integer> var3 = new HashMap<>();
+ 
+       for (int var4 = 0; var4 < 36; var4++) {
+          if (!excludeSlots.contains(var4)) {
+@@ -62,19 +62,19 @@
+    }
+ 
+    public static List<ItemStack> findAndMargeShulkerBox() {
+-      List var0 = mc.player
++      List<ItemStack> var0 = mc.player
+          .currentScreenHandler
+          .slots
+          .stream()
+          .<ItemStack>map(Slot::getStack)
+          .filter(Objects::nonNull)
+-         .filter(var0 -> HeItemUtils.isShulkerBox(var0.getItem()))
++         .filter(var0x -> HeItemUtils.isShulkerBox(var0x.getItem()))
+          .toList();
+-      LinkedHashMap var1 = new LinkedHashMap();
++      Map<String, ItemStack> var1 = new LinkedHashMap<>();
+ 
+       for (ItemStack var3 : var0) {
+          ComponentMap var4 = var3.getComponents();
+-         ContainerComponentAccessor var5 = (ContainerComponentAccessor)var4.get(DataComponentTypes.CONTAINER);
++         ContainerComponentAccessor var5 = (ContainerComponentAccessor)(Object)var4.get(DataComponentTypes.CONTAINER);
+          DefaultedList var6 = var5.meteor$getStacks();
+          String var7 = var6.toString();
+          if (var1.containsKey(var7)) {
+@@ -85,8 +85,8 @@
+          }
+       }
+ 
+-      ArrayList var9 = new ArrayList(var1.values());
+-      var9.sort((var0, var1x) -> Integer.compare(var1x.getCount(), var0.getCount()));
++      List<ItemStack> var9 = new ArrayList<>(var1.values());
++      var9.sort((var0x, var1x) -> Integer.compare(var1x.getCount(), var0x.getCount()));
+       return var9;
+    }
+ 
+diff -ruN decompiled/com/xiaohe66/mc/meteor/lotus/util/HePosUtils.java decompiled.new/com/xiaohe66/mc/meteor/lotus/util/HePosUtils.java
+--- decompiled/com/xiaohe66/mc/meteor/lotus/util/HePosUtils.java	2026-10-04 16:27:58.432045315 +0800
++++ decompiled.new/com/xiaohe66/mc/meteor/lotus/util/HePosUtils.java	2026-10-04 16:27:43.904130658 +0800
+@@ -72,7 +72,7 @@
+       int var3 = var2.getX();
+       int var4 = var2.getY();
+       int var5 = var2.getZ();
+-      List var6 = MeteorClient.mc
++      List<ItemFrameEntity> var6 = MeteorClient.mc
+          .world
+          .getEntitiesByClass(
+             ItemFrameEntity.class,
+@@ -80,7 +80,7 @@
+             var0 -> !var0.getHeldItemStack().isEmpty()
+          );
+       Vec3d var7 = MeteorClient.mc.player.getEntityPos();
+-      HashMap var8 = new HashMap();
++      Map<ItemBo, StoragePos> var8 = new HashMap<>();
+ 
+       for (ItemFrameEntity var10 : var6) {
+          ItemStack var11 = var10.getHeldItemStack();
+@@ -125,7 +125,7 @@
+       int var3 = var2.getX();
+       int var4 = var2.getY();
+       int var5 = var2.getZ();
+-      List var6 = MeteorClient.mc
++      List<ItemFrameEntity> var6 = MeteorClient.mc
+          .world
+          .getEntitiesByClass(
+             ItemFrameEntity.class,
+@@ -133,7 +133,7 @@
+             var0 -> !var0.getHeldItemStack().isEmpty()
+          );
+       Vec3d var7 = MeteorClient.mc.player.getEntityPos();
+-      HashMap var8 = new HashMap();
++      Map<ItemBo, StoragePos> var8 = new HashMap<>();
+ 
+       for (ItemFrameEntity var10 : var6) {
+          ItemStack var11 = var10.getHeldItemStack();
+@@ -170,8 +170,8 @@
+    }
+ 
+    public static Map<ItemBo, BlockPos> getItemFrameKitPosMap(int range) {
+-      List var1 = MeteorClient.mc.world.getEntitiesByClass(ItemFrameEntity.class, MeteorClient.mc.player.getBoundingBox().expand(range), var0 -> true);
+-      HashMap var2 = new HashMap();
++      List<ItemFrameEntity> var1 = MeteorClient.mc.world.getEntitiesByClass(ItemFrameEntity.class, MeteorClient.mc.player.getBoundingBox().expand(range), var0 -> true);
++      Map<ItemBo, BlockPos> var2 = new HashMap<>();
+ 
+       for (ItemFrameEntity var4 : var1) {
+          ItemStack var5 = var4.getHeldItemStack();
+diff -ruN decompiled/com/xiaohe66/mc/meteor/lotus/util/PosUtils.java decompiled.new/com/xiaohe66/mc/meteor/lotus/util/PosUtils.java
+--- decompiled/com/xiaohe66/mc/meteor/lotus/util/PosUtils.java	2026-10-04 16:27:58.437526158 +0800
++++ decompiled.new/com/xiaohe66/mc/meteor/lotus/util/PosUtils.java	2026-10-04 16:27:43.904150652 +0800
+@@ -44,7 +44,7 @@
+          return Collections.singletonList(pos);
+       }
+ 
+-      ArrayList var2 = new ArrayList(2);
++      List var2 = new ArrayList(2);
+       var2.add(pos);
+       ChestType var3 = (ChestType)var1.get(ChestBlock.CHEST_TYPE);
+       if (var3 != ChestType.SINGLE) {
+diff -ruN decompiled/com/xiaohe66/mc/meteor/lotus/util/ShulkerBoxReader.java decompiled.new/com/xiaohe66/mc/meteor/lotus/util/ShulkerBoxReader.java
+--- decompiled/com/xiaohe66/mc/meteor/lotus/util/ShulkerBoxReader.java	2026-10-04 16:27:58.810090600 +0800
++++ decompiled.new/com/xiaohe66/mc/meteor/lotus/util/ShulkerBoxReader.java	2026-10-04 16:27:43.904223242 +0800
+@@ -112,7 +112,7 @@
+          return this.maximumItemStack;
+       }
+ 
+-      Map var1 = this.readItemQtyMap();
++      Map<ItemBo, Integer> var1 = this.readItemQtyMap();
+       double var2 = 0.0;
+       Entry var4 = null;
+ 
+@@ -144,12 +144,12 @@
+    public List<ItemStack> getCondensed() {
+       if (this.condensedList == null) {
+          ItemStack[] var1 = this.readItemStackArr();
+-         LinkedHashMap var2 = new LinkedHashMap();
++         Map<ShulkerBoxReader.ShulkerEntry, ItemStack> var2 = new LinkedHashMap<>();
+ 
+          for (ItemStack var6 : var1) {
+             if (!var6.isEmpty()) {
+                ShulkerBoxReader.ShulkerEntry var7 = new ShulkerBoxReader.ShulkerEntry(var6.getItem(), var6.getComponents());
+-               ItemStack var8 = var2.computeIfAbsent(var7, var1 -> var6.copyAndEmpty());
++               ItemStack var8 = var2.computeIfAbsent(var7, var10 -> var6.copyAndEmpty());
+                int var9 = var8.getCount() + var6.getCount();
+                var8.setCount(var9);
+             }
+@@ -185,7 +185,7 @@
+          Arrays.fill(var1, Items.AIR.getDefaultStack());
+          ComponentMap var2 = this.boxItemStack.getComponents();
+          if (var2.contains(DataComponentTypes.CONTAINER)) {
+-            ContainerComponentAccessor var3 = (ContainerComponentAccessor)var2.get(DataComponentTypes.CONTAINER);
++            ContainerComponentAccessor var3 = (ContainerComponentAccessor)(Object)var2.get(DataComponentTypes.CONTAINER);
+             DefaultedList var4 = var3.meteor$getStacks();
+ 
+             for (int var5 = 0; var5 < var4.size(); var5++) {
+diff -ruN decompiled/com/xiaohe66/mc/meteor/lotus/util/WarehouseHelper.java decompiled.new/com/xiaohe66/mc/meteor/lotus/util/WarehouseHelper.java
+--- decompiled/com/xiaohe66/mc/meteor/lotus/util/WarehouseHelper.java	2026-10-04 16:27:58.830586685 +0800
++++ decompiled.new/com/xiaohe66/mc/meteor/lotus/util/WarehouseHelper.java	2026-10-04 16:27:43.904091676 +0800
+@@ -28,7 +28,7 @@
+ 
+    public void init(int range, Map<Item, ClearUpMapping> mappings) {
+       this.mappings = mappings;
+-      Map var3 = HePosUtils.scanFrames(range, 4);
++      Map<ItemBo, StoragePos> var3 = HePosUtils.scanFrames(range, 4);
+       this.mappedPositions.clear();
+ 
+       for (Entry var5 : var3.entrySet()) {

@@ -1,39 +1,27 @@
-/*
- * Decompiled with CFR 0.152.
- * 
- * Could not load the following classes:
- *  meteordevelopment.meteorclient.MeteorClient
- *  meteordevelopment.meteorclient.systems.modules.Modules
- *  meteordevelopment.meteorclient.systems.modules.render.Freecam
- *  meteordevelopment.meteorclient.utils.player.ChatUtils
- *  net.minecraft.entity.Entity
- *  net.minecraft.entity.ExperienceOrbEntity
- *  net.minecraft.entity.decoration.EndCrystalEntity
- *  net.minecraft.entity.decoration.ItemFrameEntity
- *  net.minecraft.entity.ItemEntity
- *  net.minecraft.entity.projectile.ArrowEntity
- *  net.minecraft.entity.projectile.thrown.ExperienceBottleEntity
- *  net.minecraft.item.ItemStack
- *  net.minecraft.world.BlockView
- *  net.minecraft.block.Blocks
- *  net.minecraft.block.ChestBlock
- *  net.minecraft.util.math.BlockPos
- *  net.minecraft.util.math.Direction
- *  net.minecraft.util.math.Box
- *  net.minecraft.util.math.Vec3d
- *  net.minecraft.util.function.BooleanBiFunction
- *  net.minecraft.block.entity.BlockEntity
- *  net.minecraft.util.shape.VoxelShapes
- *  net.minecraft.block.entity.ChestBlockEntity
- *  net.minecraft.util.shape.VoxelShape
- *  net.minecraft.block.BlockState
- *  net.minecraft.block.enums.ChestType
- *  net.minecraft.state.property.Property
- *  */
 package com.xiaohe66.mc.meteor.lotus.util;
 
-import com.xiaohe66.mc.meteor.lotus.util.HeItemUtils;
-
+import net.minecraft.block.BlockState;
+import net.minecraft.block.Blocks;
+import net.minecraft.block.ButtonBlock;
+import net.minecraft.block.ChestBlock;
+import net.minecraft.block.ShulkerBoxBlock;
+import net.minecraft.block.entity.ChestBlockEntity;
+import net.minecraft.block.enums.ChestType;
+import net.minecraft.entity.Entity;
+import net.minecraft.entity.ExperienceOrbEntity;
+import net.minecraft.entity.ItemEntity;
+import net.minecraft.entity.decoration.EndCrystalEntity;
+import net.minecraft.entity.decoration.ItemFrameEntity;
+import net.minecraft.entity.projectile.ArrowEntity;
+import net.minecraft.entity.projectile.thrown.ExperienceBottleEntity;
+import net.minecraft.item.ItemStack;
+import net.minecraft.util.function.BooleanBiFunction;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.Box;
+import net.minecraft.util.math.Direction;
+import net.minecraft.util.math.Vec3d;
+import net.minecraft.util.shape.VoxelShape;
+import net.minecraft.util.shape.VoxelShapes;
 import com.xiaohe66.mc.meteor.lotus.bo.ItemBo;
 import com.xiaohe66.mc.meteor.lotus.bo.StorageItem;
 import com.xiaohe66.mc.meteor.lotus.bo.StoragePos;
@@ -45,304 +33,292 @@ import meteordevelopment.meteorclient.MeteorClient;
 import meteordevelopment.meteorclient.systems.modules.Modules;
 import meteordevelopment.meteorclient.systems.modules.render.Freecam;
 import meteordevelopment.meteorclient.utils.player.ChatUtils;
-import net.minecraft.block.BlockState;
-import net.minecraft.block.Blocks;
-import net.minecraft.block.ButtonBlock;
-import net.minecraft.block.ChestBlock;
-import net.minecraft.block.ShulkerBoxBlock;
-import net.minecraft.block.entity.BlockEntity;
-import net.minecraft.block.entity.ChestBlockEntity;
-import net.minecraft.block.enums.ChestType;
-import net.minecraft.entity.Entity;
-import net.minecraft.entity.ExperienceOrbEntity;
-import net.minecraft.entity.ItemEntity;
-import net.minecraft.entity.decoration.EndCrystalEntity;
-import net.minecraft.entity.decoration.ItemFrameEntity;
-import net.minecraft.entity.projectile.ArrowEntity;
-import net.minecraft.entity.projectile.thrown.ExperienceBottleEntity;
-import net.minecraft.item.ItemStack;
-import net.minecraft.state.property.Property;
-import net.minecraft.util.function.BooleanBiFunction;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Box;
-import net.minecraft.util.math.Direction;
-import net.minecraft.util.math.Vec3d;
-import net.minecraft.util.shape.VoxelShape;
-import net.minecraft.util.shape.VoxelShapes;
-import net.minecraft.world.BlockView;
-import net.minecraft.world.World;
 
 public class HePosUtils {
-    public static boolean isEntityInside(BlockPos pos, BlockState state) {
-        VoxelShape shape = state.getCollisionShape((BlockView)MeteorClient.mc.world, pos);
-        if (shape.isEmpty()) {
-            return false;
-        }
-        shape = shape.offset((double)pos.getX(), (double)pos.getY(), (double)pos.getZ());
-        Box box = new Box(pos);
-        World level0 = MeteorClient.mc.world;
-        List<Entity> list = level0.getOtherEntities((Entity) null, box, entity -> entity.isAlive() && !(entity instanceof ItemEntity) && !(entity instanceof ExperienceOrbEntity) && !(entity instanceof ExperienceBottleEntity) && !(entity instanceof ArrowEntity) && !(entity instanceof EndCrystalEntity));
-        for (Entity entity : list) {
-            if (!VoxelShapes.matchesAnywhere((VoxelShape)shape, (VoxelShape)VoxelShapes.cuboid((Box)entity.getBoundingBox()), (BooleanBiFunction)BooleanBiFunction.AND)) continue;
+   public HePosUtils() {
+   }
+
+   public static boolean isEntityInside(BlockPos pos, BlockState state) {
+      VoxelShape var2 = state.getCollisionShape(MeteorClient.mc.world, pos);
+      if (var2.isEmpty()) {
+         return false;
+      }
+
+      var2 = var2.offset(pos.getX(), pos.getY(), pos.getZ());
+      Box var3 = new Box(pos);
+
+      for (Entity var6 : MeteorClient.mc
+         .world
+         .getOtherEntities(
+            null,
+            var3,
+            var0 -> var0.isAlive()
+               && !(var0 instanceof ItemEntity)
+               && !(var0 instanceof ExperienceOrbEntity)
+               && !(var0 instanceof ExperienceBottleEntity)
+               && !(var0 instanceof ArrowEntity)
+               && !(var0 instanceof EndCrystalEntity)
+         )) {
+         if (VoxelShapes.matchesAnywhere(var2, VoxelShapes.cuboid(var6.getBoundingBox()), BooleanBiFunction.AND)) {
             return true;
-        }
-        return false;
-    }
+         }
+      }
 
-    public static Map<ItemBo, BlockPos> getItemFrameKitPosMap(int range) {
-        List<ItemFrameEntity> itemFrames = MeteorClient.mc.world.getEntitiesByClass(ItemFrameEntity.class, MeteorClient.mc.player.getBoundingBox().expand((double)range), frame -> true);
-        HashMap<ItemBo, BlockPos> kitPosMap = new HashMap<ItemBo, BlockPos>();
-        for (ItemFrameEntity frame : itemFrames) {
-            BlockPos frameBlockPos;
-            BlockPos putPos;
-            BlockState putPosState;
-            ItemStack frameHeldItemStack = frame.getHeldItemStack();
-            if (frameHeldItemStack.isEmpty() || !HeItemUtils.isShulkerBox((putPosState = MeteorClient.mc.world.getBlockState(putPos = (frameBlockPos = frame.getBlockPos()).offset(Direction.Axis.Y, -2))).getBlock().asItem())) continue;
-            ItemBo key = new ItemBo((ItemStack)frameHeldItemStack);
-            kitPosMap.put(key, putPos);
-        }
-        if (kitPosMap.isEmpty()) {
-            ChatUtils.warning((String)"没有符合条件的盒子", (Object[])new Object[0]);
-        } else {
-            StringBuilder stringBuilder = new StringBuilder();
-            for (ItemBo villagerItem : kitPosMap.keySet()) {
-                stringBuilder.append(',').append(villagerItem.getName());
+      return false;
+   }
+
+   public static Map<ItemBo, StoragePos> scanFramesPiston(int range, int verticalRange) {
+      BlockPos var2 = MeteorClient.mc.player.getBlockPos();
+      int var3 = var2.getX();
+      int var4 = var2.getY();
+      int var5 = var2.getZ();
+      List<ItemFrameEntity> var6 = MeteorClient.mc
+         .world
+         .getEntitiesByClass(
+            ItemFrameEntity.class,
+            new Box(var3 - range, var4, var5 - range, var3 + range, var4 + verticalRange, var5 + range),
+            var0 -> !var0.getHeldItemStack().isEmpty()
+         );
+      Vec3d var7 = MeteorClient.mc.player.getEntityPos();
+      Map<ItemBo, StoragePos> var8 = new HashMap<>();
+
+      for (ItemFrameEntity var10 : var6) {
+         ItemStack var11 = var10.getHeldItemStack();
+         ItemBo var12 = new ItemBo(var11);
+         BlockPos var13 = var10.getBlockPos();
+         BlockPos var14 = var10.getAttachedBlockPos();
+         BlockPos var15 = var14.add(0, 1, 0).offset(var10.getFacing().getOpposite());
+         if (MeteorClient.mc.world.getBlockState(var15).getBlock() == Blocks.CHEST) {
+            BlockPos var16 = var13.add(0, -2, 0);
+            BlockState var17 = MeteorClient.mc.world.getBlockState(var16);
+            if (var17.isAir() || var17.getBlock() instanceof ShulkerBoxBlock) {
+               BlockPos var18 = var16.add(0, -1, 0);
+               if (MeteorClient.mc.world.getBlockState(var18).getBlock() == Blocks.PISTON
+                  && var16.getY() == MeteorClient.mc.player.getBlockPos().getY()) {
+                  BlockPos var19 = var16.offset(var10.getFacing());
+                  BlockPos var20 = var15.add(0, -2, 0);
+                  if (MeteorClient.mc.world.getBlockState(var19).getBlock() instanceof ButtonBlock) {
+                     StorageItem var21 = StorageItem.valueOf(var12);
+                     StoragePos var22 = new StoragePos(var21, var13, var15, var20, var16, var19);
+                     StoragePos var23 = (StoragePos)var8.get(var12);
+                     if (var23 == null) {
+                        var8.put(var12, var22);
+                     } else {
+                        ChatUtils.warning("存在多个位置: %s", var12.getName());
+                        double var24 = var22.getBtnPos().toCenterPos().distanceTo(var7);
+                        double var26 = var23.getBtnPos().toCenterPos().distanceTo(var7);
+                        if (var24 < var26) {
+                           var8.put(var12, var22);
+                        }
+                     }
+                  }
+               }
             }
-            ChatUtils.info((String)("成功识别: " + stringBuilder.substring(1)), (Object[])new Object[0]);
-        }
-        return kitPosMap;
-    }
+         }
+      }
 
-    public static Optional<BlockPos> getOtherChestPos(ItemFrameEntity itemFrame) {
-        BlockPos attachedPos = itemFrame.getAttachedBlockPos();
-        if (attachedPos == null) {
+      return var8;
+   }
+
+   public static Map<ItemBo, StoragePos> scanFrames(int range, int verticalRange) {
+      BlockPos var2 = MeteorClient.mc.player.getBlockPos();
+      int var3 = var2.getX();
+      int var4 = var2.getY();
+      int var5 = var2.getZ();
+      List<ItemFrameEntity> var6 = MeteorClient.mc
+         .world
+         .getEntitiesByClass(
+            ItemFrameEntity.class,
+            new Box(var3 - range, var4, var5 - range, var3 + range, var4 + verticalRange, var5 + range),
+            var0 -> !var0.getHeldItemStack().isEmpty()
+         );
+      Vec3d var7 = MeteorClient.mc.player.getEntityPos();
+      Map<ItemBo, StoragePos> var8 = new HashMap<>();
+
+      for (ItemFrameEntity var10 : var6) {
+         ItemStack var11 = var10.getHeldItemStack();
+         ItemBo var12 = new ItemBo(var11);
+         BlockPos var13 = var10.getBlockPos();
+         BlockPos var14 = var10.getAttachedBlockPos();
+         Direction var15 = var10.getFacing();
+         BlockPos var16 = var14.add(0, 1, 0).offset(var15.getOpposite());
+         if (MeteorClient.mc.world.getBlockState(var16).getBlock() == Blocks.CHEST) {
+            BlockPos var17 = var13.add(0, -2, 0);
+            BlockState var18 = MeteorClient.mc.world.getBlockState(var17);
+            if ((var18.isAir() || var18.getBlock() instanceof ShulkerBoxBlock)
+               && var17.getY() == MeteorClient.mc.player.getBlockPos().getY()) {
+               BlockPos var19 = var17.offset(var15, 2);
+               BlockPos var20 = var16.add(0, -2, 0);
+               StorageItem var21 = StorageItem.valueOf(var12);
+               StoragePos var22 = new StoragePos(var21, var13, var16, var20, var17, var19);
+               StoragePos var23 = (StoragePos)var8.get(var12);
+               if (var23 == null) {
+                  var8.put(var12, var22);
+               } else {
+                  ChatUtils.warning("存在多个位置: %s", var12.getName());
+                  double var24 = var22.getBtnPos().toCenterPos().distanceTo(var7);
+                  double var26 = var23.getBtnPos().toCenterPos().distanceTo(var7);
+                  if (var24 < var26) {
+                     var8.put(var12, var22);
+                  }
+               }
+            }
+         }
+      }
+
+      return var8;
+   }
+
+   public static Map<ItemBo, BlockPos> getItemFrameKitPosMap(int range) {
+      List<ItemFrameEntity> var1 = MeteorClient.mc.world.getEntitiesByClass(ItemFrameEntity.class, MeteorClient.mc.player.getBoundingBox().expand(range), var0 -> true);
+      Map<ItemBo, BlockPos> var2 = new HashMap<>();
+
+      for (ItemFrameEntity var4 : var1) {
+         ItemStack var5 = var4.getHeldItemStack();
+         if (!var5.isEmpty()) {
+            BlockPos var6 = var4.getBlockPos();
+            BlockPos var7 = var6.offset(Direction.Axis.Y, -2);
+            BlockState var8 = MeteorClient.mc.world.getBlockState(var7);
+            if (HeItemUtils.isShulkerBox(var8.getBlock().asItem())) {
+               ItemBo var9 = new ItemBo(var5);
+               var2.put(var9, var7);
+            }
+         }
+      }
+
+      if (var2.isEmpty()) {
+         ChatUtils.warning("没有符合条件的盒子");
+      } else {
+         StringBuilder var10 = new StringBuilder();
+
+         for (ItemBo var12 : var2.keySet()) {
+            var10.append(',').append(var12.getName());
+         }
+
+         ChatUtils.info("成功识别: " + var10.substring(1));
+      }
+
+      return var2;
+   }
+
+   public static Optional<BlockPos> getOtherChestPos(ItemFrameEntity itemFrame) {
+      BlockPos var1 = itemFrame.getAttachedBlockPos();
+      if (var1 == null) {
+         return Optional.empty();
+      }
+
+      BlockPos var2 = var1.offset(itemFrame.getFacing().getOpposite());
+      BlockState var3 = MeteorClient.mc.world.getBlockState(var2);
+      if (var3.getBlock() != Blocks.CHEST) {
+         return Optional.empty();
+      }
+
+      ChestType var4 = (ChestType)var3.get(ChestBlock.CHEST_TYPE);
+      if (var4 == ChestType.SINGLE) {
+         return Optional.empty();
+      }
+
+      if (MeteorClient.mc.world.getBlockEntity(var2) instanceof ChestBlockEntity var6) {
+         Direction var7 = (Direction)var3.get(ChestBlock.FACING);
+         BlockPos var8 = null;
+         if (var4 == ChestType.LEFT) {
+            var8 = getRightChestPos(var2, var7);
+         } else if (var4 == ChestType.RIGHT) {
+            var8 = getLeftChestPos(var2, var7);
+         }
+
+         if (var8 == null) {
             return Optional.empty();
-        }
-        BlockPos chestPos = attachedPos.offset(itemFrame.getFacing().getOpposite());
-        BlockState chestState = MeteorClient.mc.world.getBlockState(chestPos);
-        if (chestState.getBlock() != Blocks.CHEST) {
+         }
+
+         BlockState var9 = MeteorClient.mc.world.getBlockState(var8);
+         if (var9.getBlock() != Blocks.CHEST) {
             return Optional.empty();
-        }
-        ChestType chestType = (ChestType)chestState.get((Property)ChestBlock.CHEST_TYPE);
-        if (chestType == ChestType.SINGLE) {
+         }
+
+         ChestType var10 = (ChestType)var9.get(ChestBlock.CHEST_TYPE);
+         if (var10 == ChestType.SINGLE) {
             return Optional.empty();
-        }
-        BlockEntity blockEntity = MeteorClient.mc.world.getBlockEntity(chestPos);
-        if (!(blockEntity instanceof ChestBlockEntity)) {
+         }
+
+         Direction var11 = (Direction)var9.get(ChestBlock.FACING);
+         if (var7 != var11) {
             return Optional.empty();
-        }
-        ChestBlockEntity chestEntity = (ChestBlockEntity)blockEntity;
-        Direction facing = (Direction)chestState.get((Property)ChestBlock.FACING);
-        BlockPos otherPos = null;
-        if (chestType == ChestType.LEFT) {
-            otherPos = HePosUtils.getRightChestPos(chestPos, facing);
-        } else if (chestType == ChestType.RIGHT) {
-            otherPos = HePosUtils.getLeftChestPos(chestPos, facing);
-        }
-        if (otherPos == null) {
-            return Optional.empty();
-        }
-        BlockState otherState = MeteorClient.mc.world.getBlockState(otherPos);
-        if (otherState.getBlock() != Blocks.CHEST) {
-            return Optional.empty();
-        }
-        ChestType otherChestType = (ChestType)otherState.get((Property)ChestBlock.CHEST_TYPE);
-        if (otherChestType == ChestType.SINGLE) {
-            return Optional.empty();
-        }
-        Direction otherFacing = (Direction)otherState.get((Property)ChestBlock.FACING);
-        if (facing != otherFacing) {
-            return Optional.empty();
-        }
-        boolean typesMatch = chestType == ChestType.LEFT && otherChestType == ChestType.RIGHT || chestType == ChestType.RIGHT && otherChestType == ChestType.LEFT;
-        if (!typesMatch) {
-            return Optional.empty();
-        }
-        return Optional.of(otherPos);
-    }
+         }
 
-    private static BlockPos getRightChestPos(BlockPos pos, Direction facing) {
-        return switch (facing) {
-            case Direction.NORTH -> pos.east();
-            case Direction.SOUTH -> pos.west();
-            case Direction.WEST -> pos.north();
-            case Direction.EAST -> pos.south();
-            default -> null;
-        };
-    }
+         boolean var12 = var4 == ChestType.LEFT && var10 == ChestType.RIGHT || var4 == ChestType.RIGHT && var10 == ChestType.LEFT;
+         return !var12 ? Optional.empty() : Optional.of(var8);
+      } else {
+         return Optional.empty();
+      }
+   }
 
-    private static BlockPos getLeftChestPos(BlockPos pos, Direction facing) {
-        return switch (facing) {
-            case Direction.NORTH -> pos.west();
-            case Direction.SOUTH -> pos.east();
-            case Direction.WEST -> pos.south();
-            case Direction.EAST -> pos.north();
-            default -> null;
-        };
-    }
+   private static BlockPos getRightChestPos(BlockPos pos, Direction facing) {
+      return switch (facing) {
+         case NORTH -> pos.east();
+         case SOUTH -> pos.west();
+         case WEST -> pos.north();
+         case EAST -> pos.south();
+         default -> null;
+      };
+   }
 
-    public static Vec3d getCameraPos() {
-        Freecam freecam = (Freecam)Modules.get().get(Freecam.class);
-        if (freecam != null && freecam.isActive()) {
-            return new Vec3d(freecam.pos.x, freecam.pos.y, freecam.pos.z);
-        }
-        return MeteorClient.mc.player.getEntityPos();
-    }
+   private static BlockPos getLeftChestPos(BlockPos pos, Direction facing) {
+      return switch (facing) {
+         case NORTH -> pos.west();
+         case SOUTH -> pos.east();
+         case WEST -> pos.south();
+         case EAST -> pos.north();
+         default -> null;
+      };
+   }
 
-    public static Map<ItemBo, StoragePos> scanFrames(int range, int verticalRange) {
-        BlockPos playerPos = MeteorClient.mc.player.getBlockPos();
-        int x = playerPos.getX();
-        int y = playerPos.getY();
-        int z = playerPos.getZ();
-        List<ItemFrameEntity> frames = MeteorClient.mc.world.getEntitiesByClass(ItemFrameEntity.class,
-            new Box(x - range, y, z - range, x + range, y + verticalRange, z + range),
-            frame -> !frame.getHeldItemStack().isEmpty());
-        Vec3d playerEyePos = MeteorClient.mc.player.getEntityPos();
-        HashMap<ItemBo, StoragePos> result = new HashMap<>();
-        for (ItemFrameEntity frame : frames) {
-            ItemStack stack = frame.getHeldItemStack();
-            ItemBo itemBo = new ItemBo(stack);
-            BlockPos framePos = frame.getBlockPos();
-            BlockPos attachedPos = frame.getAttachedBlockPos();
-            Direction facing = frame.getFacing();
-            BlockPos putPos = attachedPos.up().offset(facing.getOpposite());
-            if (MeteorClient.mc.world.getBlockState(putPos).getBlock() != Blocks.CHEST) {
-                continue;
-            }
-            BlockPos kitPos = framePos.down(2);
-            BlockState kitState = MeteorClient.mc.world.getBlockState(kitPos);
-            if ((!kitState.isAir() && !(kitState.getBlock() instanceof ShulkerBoxBlock)) || kitPos.getY() != MeteorClient.mc.player.getBlockPos().getY()) {
-                continue;
-            }
-            BlockPos btnPos = kitPos.offset(facing, 2);
-            BlockPos takePos = putPos.down(2);
-            StoragePos storagePos = new StoragePos(StorageItem.valueOf(itemBo), framePos, putPos, takePos, kitPos, btnPos);
-            StoragePos existing = result.get(itemBo);
-            if (existing == null) {
-                result.put(itemBo, storagePos);
-            } else {
-                ChatUtils.warning("存在多个位置: %s", itemBo.getName());
-                double newDistance = storagePos.getBtnPos().toCenterPos().distanceTo(playerEyePos);
-                double oldDistance = existing.getBtnPos().toCenterPos().distanceTo(playerEyePos);
-                if (newDistance < oldDistance) {
-                    result.put(itemBo, storagePos);
-                }
-            }
-        }
-        return result;
-    }
+   public static Vec3d getCameraPos() {
+      Freecam var0 = Modules.get().get(Freecam.class);
+      return var0 != null && var0.isActive() ? new Vec3d(var0.pos.x, var0.pos.y, var0.pos.z) : MeteorClient.mc.player.getEntityPos();
+   }
 
-    public static Map<ItemBo, StoragePos> scanFramesPiston(int range, int verticalRange) {
-        BlockPos playerPos = MeteorClient.mc.player.getBlockPos();
-        int x = playerPos.getX();
-        int y = playerPos.getY();
-        int z = playerPos.getZ();
-        List<ItemFrameEntity> frames = MeteorClient.mc.world.getEntitiesByClass(ItemFrameEntity.class,
-            new Box(x - range, y, z - range, x + range, y + verticalRange, z + range),
-            frame -> !frame.getHeldItemStack().isEmpty());
-        Vec3d playerPosVec = MeteorClient.mc.player.getEntityPos();
-        HashMap<ItemBo, StoragePos> result = new HashMap<>();
-        for (ItemFrameEntity frame : frames) {
-            ItemStack stack = frame.getHeldItemStack();
-            ItemBo itemBo = new ItemBo(stack);
-            BlockPos framePos = frame.getBlockPos();
-            BlockPos attachedPos = frame.getAttachedBlockPos();
-            Direction facing = frame.getFacing();
-            BlockPos putPos = attachedPos.up().offset(facing.getOpposite());
-            if (MeteorClient.mc.world.getBlockState(putPos).getBlock() != Blocks.CHEST) {
-                continue;
-            }
-            BlockPos kitPos = framePos.down(2);
-            BlockState kitState = MeteorClient.mc.world.getBlockState(kitPos);
-            if (!kitState.isAir() && !(kitState.getBlock() instanceof ShulkerBoxBlock)) {
-                continue;
-            }
-            if (MeteorClient.mc.world.getBlockState(kitPos.down()).getBlock() != Blocks.PISTON || kitPos.getY() != MeteorClient.mc.player.getBlockPos().getY()) {
-                continue;
-            }
-            BlockPos btnPos = kitPos.offset(facing);
-            BlockPos takePos = putPos.down(2);
-            if (!(MeteorClient.mc.world.getBlockState(btnPos).getBlock() instanceof ButtonBlock)) {
-                continue;
-            }
-            StoragePos storagePos = new StoragePos(StorageItem.valueOf(itemBo), framePos, putPos, takePos, kitPos, btnPos);
-            StoragePos existing = result.get(itemBo);
-            if (existing == null) {
-                result.put(itemBo, storagePos);
-            } else {
-                ChatUtils.warning("存在多个位置: %s", itemBo.getName());
-                double newDistance = storagePos.getBtnPos().toCenterPos().distanceTo(playerPosVec);
-                double oldDistance = existing.getBtnPos().toCenterPos().distanceTo(playerPosVec);
-                if (newDistance < oldDistance) {
-                    result.put(itemBo, storagePos);
-                }
-            }
-        }
-        return result;
-    }
+   public static BlockPos getBlockPos(Vec3d pos) {
+      int var1 = MeteorClient.mc.player.getBlockY();
+      if (!(pos.y < var1 - 0.75) && !(pos.y > var1 + 2.3)) {
+         double var2 = 2.030625;
+         Vec3d var4 = MeteorClient.mc.player.getEntityPos();
+         BlockPos var5 = BlockPos.ofFloored(pos);
+         BlockPos var6 = null;
+         double var7 = 1.7976931348623157E308;
 
-    public static BlockPos getBlockPos(Vec3d pos) {
-        int playerY = MeteorClient.mc.player.getBlockY();
-        if (pos.y < (double) playerY - 0.75 || pos.y > (double) playerY + 2.3) {
-            return null;
-        }
-        double range = 2.030625;
-        Vec3d playerPos = MeteorClient.mc.player.getEntityPos();
-        BlockPos floored = BlockPos.ofFloored(pos);
-        BlockPos nearest = null;
-        double minDistance = Double.MAX_VALUE;
-        for (int dx = -1; dx <= 1; ++dx) {
-            for (int dz = -1; dz <= 1; ++dz) {
-                BlockPos candidate = floored.add(dx, 0, dz).withY(playerY);
-                double dX = candidate.getX() + 0.5 - pos.x;
-                double dZ = candidate.getZ() + 0.5 - pos.z;
-                if (dX * dX + dZ * dZ <= range && isStandableSpot(candidate)) {
-                    double distance = candidate.toCenterPos().squaredDistanceTo(playerPos);
-                    if (distance < minDistance) {
-                        minDistance = distance;
-                        nearest = candidate;
-                    }
-                }
+         for (int var9 = -1; var9 <= 1; var9++) {
+            for (int var10 = -1; var10 <= 1; var10++) {
+               BlockPos var11 = var5.add(var9, 0, var10).withY(var1);
+               double var12 = var11.getX() + 0.5 - pos.x;
+               double var14 = var11.getZ() + 0.5 - pos.z;
+               if (!(var12 * var12 + var14 * var14 > var2) && isStandableSpot(var11)) {
+                  double var16 = var11.toCenterPos().squaredDistanceTo(var4);
+                  if (var16 < var7) {
+                     var7 = var16;
+                     var6 = var11;
+                  }
+               }
             }
-        }
-        return nearest;
-    }
+         }
 
-    private static boolean isStandableSpot(BlockPos pos) {
-        if (!MeteorClient.mc.world.getBlockState(pos).getCollisionShape(MeteorClient.mc.world, pos).isEmpty()) {
-            return false;
-        }
-        if (!MeteorClient.mc.world.getBlockState(pos.up()).getCollisionShape(MeteorClient.mc.world, pos.up()).isEmpty()) {
-            return false;
-        }
-        return !MeteorClient.mc.world.getBlockState(pos.down()).getCollisionShape(MeteorClient.mc.world, pos.down()).isEmpty();
-    }
+         return var6;
+      } else {
+         return null;
+      }
+   }
 
-    static class HePosUtilsDirectionSwitchMap {
-        static final /* synthetic */ int[] a;
+   private static boolean isStandableSpot(BlockPos pos) {
+      if (!MeteorClient.mc.world.getBlockState(pos).getCollisionShape(MeteorClient.mc.world, pos).isEmpty()) {
+         return false;
+      }
 
-        static {
-            a = new int[Direction.values().length];
-            try {
-                HePosUtilsDirectionSwitchMap.a[Direction.NORTH.ordinal()] = 1;
-            }
-            catch (NoSuchFieldError noSuchFieldError) {
-            }
-            try {
-                HePosUtilsDirectionSwitchMap.a[Direction.SOUTH.ordinal()] = 2;
-            }
-            catch (NoSuchFieldError noSuchFieldError) {
-            }
-            try {
-                HePosUtilsDirectionSwitchMap.a[Direction.WEST.ordinal()] = 3;
-            }
-            catch (NoSuchFieldError noSuchFieldError) {
-            }
-            try {
-                HePosUtilsDirectionSwitchMap.a[Direction.EAST.ordinal()] = 4;
-            }
-            catch (NoSuchFieldError noSuchFieldError) {
-            }
-        }
-    }
+      BlockPos var1 = pos.up();
+      if (!MeteorClient.mc.world.getBlockState(var1).getCollisionShape(MeteorClient.mc.world, var1).isEmpty()) {
+         return false;
+      }
+
+      BlockPos var2 = pos.down();
+      return !MeteorClient.mc.world.getBlockState(var2).getCollisionShape(MeteorClient.mc.world, var2).isEmpty();
+   }
 }

@@ -1,159 +1,168 @@
-/*
- * Port of Lotus 19.5 aR (kit spread renderer, decompiled bytecode-accurate).
- * Spreads the contents of every shulker box in the open container screen
- * over the screen, one box per row, scrollable with the mouse wheel.
- */
 package com.xiaohe66.mc.meteor.lotus.modules;
 
-import com.xiaohe66.mc.meteor.lotus.event.MouseScrollEvent;
-import com.xiaohe66.mc.meteor.lotus.event.ScreenRenderEvent;
-import com.xiaohe66.mc.meteor.lotus.util.HeInvUtils;
-import com.xiaohe66.mc.meteor.lotus.util.ShulkerBoxReader;
-
-import java.util.ArrayList;
-import java.util.List;
-import meteordevelopment.meteorclient.MeteorClient;
-import meteordevelopment.meteorclient.settings.Setting;
-import meteordevelopment.meteorclient.utils.render.color.Color;
+import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.item.ItemStack;
 import net.minecraft.util.math.MathHelper;
+import com.xiaohe66.mc.meteor.lotus.event.MouseScrollEvent;
+import com.xiaohe66.mc.meteor.lotus.event.ScreenRenderEvent;
+import com.xiaohe66.mc.meteor.lotus.util.HeInvUtils;
+import com.xiaohe66.mc.meteor.lotus.util.ShulkerBoxReader;
+import java.util.ArrayList;
+import java.util.List;
+import meteordevelopment.meteorclient.settings.Setting;
+import meteordevelopment.meteorclient.utils.render.color.Color;
 import org.joml.Matrix3x2fStack;
 
+
 public class KitSpreadRenderer {
-    private static final int SLOT_SIZE = 18;
-    private static final int MARGIN = 2;
+   private static final int MARGIN = 18;
+   private static final int SLOT_SIZE = 2;
+   protected final MinecraftClient mc = MinecraftClient.getInstance();
+   private final Setting<Integer> top;
+   private final Setting<Integer> left;
+   private final Setting<Integer> spacing;
+   private final Setting<Double> compact;
+   private final Setting<Boolean> scale;
+   private final Setting<Integer> backgroundAlpha;
+   private int scrollOffset = 0;
+   private int lastSyncId = 0;
 
-    private final Setting<Integer> top;
-    private final Setting<Integer> left;
-    private final Setting<Integer> spacing;
-    private final Setting<Double> scale;
-    private final Setting<Boolean> compact;
-    private final Setting<Integer> backgroundAlpha;
-    private int scrollOffset;
-    private int lastSyncId;
+   public KitSpreadRenderer(
+      Setting<Integer> top, Setting<Integer> left, Setting<Integer> spacing, Setting<Double> scale, Setting<Boolean> compact, Setting<Integer> backgroundAlpha
+   ) {
+      this.top = top;
+      this.left = left;
+      this.spacing = spacing;
+      this.compact = scale;
+      this.scale = compact;
+      this.backgroundAlpha = backgroundAlpha;
+   }
 
-    public KitSpreadRenderer(Setting<Integer> top, Setting<Integer> left, Setting<Integer> spacing, Setting<Double> scale, Setting<Boolean> compact, Setting<Integer> backgroundAlpha) {
-        this.top = top;
-        this.left = left;
-        this.spacing = spacing;
-        this.scale = scale;
-        this.compact = compact;
-        this.backgroundAlpha = backgroundAlpha;
-        this.scrollOffset = 0;
-        this.lastSyncId = 0;
-    }
-
-    public void onOpenScreen(ScreenRenderEvent event) {
-        List<ShulkerBoxReader> readerList = this.collectReaders();
-        if (readerList.isEmpty()) {
-            return;
-        }
-        if (this.lastSyncId != MeteorClient.mc.player.currentScreenHandler.syncId) {
+   public void onOpenScreen(ScreenRenderEvent event) {
+      List<ShulkerBoxReader> var2 = this.collectReaders();
+      if (!var2.isEmpty()) {
+         if (this.lastSyncId != this.mc.player.currentScreenHandler.syncId) {
             this.scrollOffset = 0;
-            this.lastSyncId = MeteorClient.mc.player.currentScreenHandler.syncId;
-        }
-        DrawContext drawContext = event.getDrawContext();
-        drawContext.createNewRootLayer();
-        Matrix3x2fStack matrices = drawContext.getMatrices();
-        matrices.pushMatrix();
-        float scaleFactor = this.scale.get().floatValue();
-        matrices.scale(scaleFactor, scaleFactor);
-        float scrollOffsetScaled = (float)this.scrollOffset / scaleFactor;
-        int leftPos = this.left.get();
-        int topPos = this.top.get() + (int)scrollOffsetScaled;
-        ItemStack tooltipStack = ItemStack.EMPTY;
-        for (ShulkerBoxReader reader : readerList) {
-            List<ItemStack> stacks = this.compact.get() != false ? reader.getCondensed() : new ArrayList<ItemStack>(reader.getStacks());
-            if (!this.compact.get()) {
-                while (stacks.size() < 27) {
-                    stacks.add(ItemStack.EMPTY);
-                }
-            }
-            int itemCount = this.compact.get() != false ? (int)stacks.stream().filter(s -> !s.isEmpty()).count() : stacks.size();
-            int rowCount = Math.max(1, (itemCount - 1) / 9 + 1);
-            int colCount = MathHelper.clamp(itemCount, 1, 9);
-            int boxWidth = colCount * 18 + 4;
-            int boxHeight = rowCount * 18 + 4;
-            int boxColor = reader.getColor();
-            int bgColor = this.backgroundAlpha.get() << 24;
-            drawContext.fill(leftPos, topPos, leftPos + boxWidth, topPos + boxHeight, bgColor);
-            drawContext.fill(leftPos, topPos - 1, leftPos + boxWidth, topPos, boxColor);
-            int index = 0;
-            for (ItemStack stack : stacks) {
-                if (this.compact.get() && stack.isEmpty()) continue;
-                int col = index % 9;
-                int row = index / 9;
-                int x = leftPos + 2 + col * 18;
-                int y = topPos + 2 + row * 18;
-                this.drawStack(drawContext, event.getTextRenderer(), stack, x, y);
-                if (this.isMouseOverSlot(event.getMouseX(), event.getMouseY(), x, y, scaleFactor)) {
-                    tooltipStack = stack;
-                }
-                ++index;
-            }
-            if (reader.getOriginItemStackCount() > 1) {
-                String countText = "x" + reader.getOriginItemStackCount();
-                int countX = leftPos + boxWidth + 2;
-                int countY = topPos + boxHeight - 9 - 2;
-                drawContext.drawText(event.getTextRenderer(), countText, countX, countY, Color.GREEN.getPacked(), true);
-            }
-            topPos += boxHeight + this.spacing.get();
-        }
-        if (!tooltipStack.isEmpty()) {
-            float inverseScale = 1.0f / scaleFactor;
-            matrices.pushMatrix();
-            matrices.scale(inverseScale, inverseScale);
-            drawContext.drawItemTooltip(event.getTextRenderer(), tooltipStack, event.getMouseX(), event.getMouseY());
-            matrices.popMatrix();
-        }
-        matrices.popMatrix();
-    }
+            this.lastSyncId = this.mc.player.currentScreenHandler.syncId;
+         }
 
-    public void onMouseScroll(MouseScrollEvent event) {
-        List<ShulkerBoxReader> readerList = this.collectReaders();
-        if (readerList.isEmpty()) {
-            return;
-        }
-        float totalHeight = 0.0f;
-        for (ShulkerBoxReader reader : readerList) {
-            List<ItemStack> stacks = this.compact.get() != false ? reader.getCondensed() : reader.getStacks();
-            int itemCount = this.compact.get() != false ? (int)stacks.stream().filter(s -> !s.isEmpty()).count() : 27;
-            int rowCount = Math.max(1, (itemCount - 1) / 9 + 1);
-            totalHeight += (float)(rowCount * 18 + 4 + this.spacing.get());
-        }
-        float scaleFactor = this.scale.get().floatValue();
-        float maxScroll = Math.min(-(totalHeight += (float)this.spacing.get()) + (float)MeteorClient.mc.getWindow().getScaledHeight() / scaleFactor, 0.0f);
-        this.scrollOffset = (int)MathHelper.clamp((double)this.scrollOffset + Math.ceil(event.getVerticalAmount()) * 15.0, (double)maxScroll, (double)0.0);
-    }
+         DrawContext var3 = event.getDrawContext();
+         var3.createNewRootLayer();
+         Matrix3x2fStack var4 = var3.getMatrices();
+         var4.pushMatrix();
+         float var5 = this.compact.get().floatValue();
+         var4.scale(var5, var5);
+         float var6 = this.scrollOffset / var5;
+         int var7 = this.left.get();
+         int var8 = this.top.get() + (int)var6;
+         ItemStack var9 = ItemStack.EMPTY;
 
-    private List<ShulkerBoxReader> collectReaders() {
-        ArrayList<ShulkerBoxReader> readerList = new ArrayList<ShulkerBoxReader>();
-        for (ItemStack boxItemStack : HeInvUtils.findAndMargeShulkerBox()) {
-            ShulkerBoxReader reader = new ShulkerBoxReader(boxItemStack);
-            if (reader.isEmpty()) continue;
-            readerList.add(reader);
-        }
-        return readerList;
-    }
+         for (ShulkerBoxReader var11 : var2) {
+            List<ItemStack> var12 = this.scale.get() ? var11.getCondensed() : new ArrayList<>(var11.getStacks());
+            if (!this.scale.get()) {
+               while (var12.size() < 27) {
+                  var12.add(ItemStack.EMPTY);
+               }
+            }
 
-    private void drawStack(DrawContext drawContext, TextRenderer textRenderer, ItemStack stack, int x, int y) {
-        if (stack.isEmpty()) {
-            return;
-        }
-        drawContext.drawItemWithoutEntity(stack, x, y);
-        if (stack.getCount() > 999) {
-            String countText = "%.1fk".formatted(Float.valueOf((float)stack.getCount() / 1000.0f));
-            drawContext.drawStackOverlay(textRenderer, stack, x, y, countText);
-        } else {
+            int var13 = this.scale.get() ? (int)var12.stream().filter(var0 -> !var0.isEmpty()).count() : var12.size();
+            int var14 = Math.max(1, (var13 - 1) / 9 + 1);
+            int var15 = MathHelper.clamp(var13, 1, 9);
+            int var16 = var15 * 18 + 4;
+            int var17 = var14 * 18 + 4;
+            int var18 = var11.getColor();
+            int var19 = this.backgroundAlpha.get();
+            int var20 = var19 << 24;
+            var3.fill(var7, var8, var7 + var16, var8 + var17, var20);
+            var3.fill(var7, var8 - 1, var7 + var16, var8, var18);
+            int var21 = 0;
+
+            for (ItemStack var23 : var12) {
+               if (!this.scale.get() || !var23.isEmpty()) {
+                  int var24 = var21 % 9;
+                  int var25 = var21 / 9;
+                  int var26 = var7 + 2 + var24 * 18;
+                  int var27 = var8 + 2 + var25 * 18;
+                  this.drawStack(var3, event.getTextRenderer(), var23, var26, var27);
+                  if (this.isMouseOverSlot(event.getMouseX(), event.getMouseY(), var26, var27, var5)) {
+                     var9 = var23;
+                  }
+
+                  var21++;
+               }
+            }
+
+            if (var11.getOriginItemStackCount() > 1) {
+               String var29 = "x" + var11.getOriginItemStackCount();
+               int var30 = var7 + var16 + 2;
+               int var31 = var8 + var17 - 9 - 2;
+               var3.drawText(event.getTextRenderer(), var29, var30, var31, Color.GREEN.getPacked(), true);
+            }
+
+            var8 += var17 + this.spacing.get();
+         }
+
+         if (!var9.isEmpty()) {
+            float var28 = 1.0F / var5;
+            var4.pushMatrix();
+            var4.scale(var28, var28);
+            var3.drawItemTooltip(event.getTextRenderer(), var9, event.getMouseX(), event.getMouseY());
+            var4.popMatrix();
+         }
+
+         var4.popMatrix();
+      }
+   }
+
+   public void onMouseScroll(MouseScrollEvent event) {
+      List<ShulkerBoxReader> var2 = this.collectReaders();
+      if (!var2.isEmpty()) {
+         float var3 = 0.0F;
+
+         for (ShulkerBoxReader var5 : var2) {
+            List<ItemStack> var6 = this.scale.get() ? var5.getCondensed() : var5.getStacks();
+            int var7 = this.scale.get() ? (int)var6.stream().filter(var0 -> !var0.isEmpty()).count() : 27;
+            int var8 = Math.max(1, (var7 - 1) / 9 + 1);
+            var3 += var8 * 18 + 4 + this.spacing.get();
+         }
+
+         var3 += this.spacing.get().intValue();
+         float var10 = this.compact.get().floatValue();
+         float var11 = Math.min(-var3 + this.mc.getWindow().getScaledHeight() / var10, 0.0F);
+         this.scrollOffset = (int)MathHelper.clamp(this.scrollOffset + Math.ceil(event.getVerticalAmount()) * 15.0, var11, 0.0);
+      }
+   }
+
+   private List<ShulkerBoxReader> collectReaders() {
+      List var1 = new ArrayList();
+
+      for (ItemStack var3 : HeInvUtils.findAndMargeShulkerBox()) {
+         ShulkerBoxReader var4 = new ShulkerBoxReader(var3);
+         if (!var4.isEmpty()) {
+            var1.add(var4);
+         }
+      }
+
+      return var1;
+   }
+
+   private void drawStack(DrawContext drawContext, TextRenderer textRenderer, ItemStack stack, int x, int y) {
+      if (!stack.isEmpty()) {
+         drawContext.drawItem(stack, x, y);
+         if (stack.getCount() > 999) {
+            String var6 = "%.1fk".formatted(stack.getCount() / 1000.0F);
+            drawContext.drawStackOverlay(textRenderer, stack, x, y, var6);
+         } else {
             drawContext.drawStackOverlay(textRenderer, stack, x, y);
-        }
-    }
+         }
+      }
+   }
 
-    private boolean isMouseOverSlot(int mouseX, int mouseY, int slotX, int slotY, float scale) {
-        int scaledX = (int)((float)mouseX / scale);
-        int scaledY = (int)((float)mouseY / scale);
-        return scaledX >= slotX && scaledX < slotX + SLOT_SIZE && scaledY >= slotY && scaledY < slotY + SLOT_SIZE;
-    }
+   private boolean isMouseOverSlot(int mouseX, int mouseY, int slotX, int slotY, float scale) {
+      int var6 = (int)(mouseX / scale);
+      int var7 = (int)(mouseY / scale);
+      return var6 >= slotX && var6 < slotX + 18 && var7 >= slotY && var7 < slotY + 18;
+   }
 }

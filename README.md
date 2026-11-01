@@ -1,20 +1,72 @@
-# 反編譯 Lotus
-編輯於2026/9/12
-即便Lotus在新版本添加了混淆，但在Codex、Gemini、Opencode、DeepSeek及能工智人的相互協作下，仍舊完成了對Lotus 18.2的反混淆，並一樣將其升級到了26.1.2版本。本次反混淆的示範意義大於實際意義，演示了混淆並不能阻止本人反編譯，若有其他人未來想反混淆Lotus新版本，本專案亦可作為參照。而由於反編譯工程量極大，未來將不會繼續對Lotus新版本進行全面的反混淆，而會改成從現有版本做修改，並考慮將一些新版本Lotus的功能移植到目前Lotus 18.2的基礎上。
+# Lotus 19.6 (Minecraft 1.21.11) — decompiled source
 
--------------------------------------------------------------------------------------------------------
-編輯於2026/8/7
-由於發現新版本Lotus添加了額外的混淆(如下圖)，因此本專案改為公開。
+Decompiled from `xiaohe66-meteor-lotus-19.6-1.21.11.jar`
+(sha256 `614f072e...`, 406822 bytes) from scratch, using
+[Lotus-Decompile](https://github.com/2357111317192329/Lotus-Decompile) as the
+reference for class packages and member names.
 
-Lotus 1.16.1版本
-<img src="before.png"/>
-Lotus 18.2版本
-<img src="after.png"/>
+## How the jar was processed
 
--------------------------------------------------------------------------------------------------------
-編輯於2026/5/27 
-本專案暫時不會公開，但如果未來發現官方Lotus加入了額外的混淆，本專案會立即公開。
+The released jar is obfuscated with ProGuard:
 
-## License
+* class names were flattened to `a`, `b`, `aa`, `R`, ...
+* field and method names were shortened, except for library overrides
+* the `SourceFile` attribute was kept, which gives away the original file name of
+  every class
+* `InnerClasses` / `EnclosingMethod` / `Record` attributes were stripped
+* string literals in 63 of the classes were enciphered with a per-string XOR key
+  and decoded at run time by `com.xiaohe66.mc.meteor.lotus.b.a(String, int)`
 
-本專案基於Lotus 1.16.0版本的jar反編譯，經歷了反編譯、反混淆、改yarn mapping為Mojang mapping、更新至26.1.2等多個步驟，工程量不亞於一個小型模組。因此雖然本專案基於尊重原作者暫不開源，但若原作者後續加入了額外的混淆堵死了未來反編譯的窗口，本專案將不得不拋棄對原作者的尊重而立即開源。
+The pipeline therefore runs in four stages (`work/pipeline.sh`):
+
+1. **String decryption** — every `Obfuscation.a("cipher", key)` call site in the
+   bytecode is located with ASM, the literal is decrypted (`c = c ^ key`) and
+   substituted back into the class file. 934 distinct strings are recovered,
+   including all setting names.
+2. **Name restoration** — the original class names come from the `SourceFile`
+   attribute; packages come from the reference project. Members are renamed at
+   the bytecode level from three sources:
+   * setting names (`Setting.Builder.name("...")`) and enum constant names
+     (recovered from `<clinit>`) and record component names (recovered from the
+     `ObjectMethods` `toString` recipe, which survives even when the `Record`
+     attribute does not), matched against the reference sources;
+   * structural alignment against the reference sources for the same Minecraft
+     version — parameter/return type signatures, ProGuard-preserved declaration
+     order (LCS), and field/method cross-references;
+   * per-class review by language-model agents for whatever is left.
+3. **Decompilation** — Vineflower 1.12.0 with the Meteor Client, Fabric, Mixin,
+   Gson, fastutil, JOML and LWJGL jars on the external-library path.
+4. **Yarn renaming** — Minecraft intermediary names (`class_310`, `field_1724`,
+   `method_1551`) are replaced with their Yarn names, and imports are synthesised.
+
+## Layout
+
+```
+src/main/java/com/xiaohe66/mc/meteor/lotus/
+  MeteorLotus.java          addon entry point
+  BaritoneModules.java      module registration
+  SchematicModules.java
+  BaritoneSchematicModules.java
+  bo/                       plain data holders
+  event/                    custom event types
+  mixin/                    mixins (never obfuscated)
+  modules/                  Meteor modules
+  modules/<feature>/        helper types of a feature
+  util/                     utilities
+src/main/resources/         fabric metadata and mixin config, copied verbatim
+```
+
+## Reading the code
+
+* Class names, package structure and the vast majority of member names are the
+  originals. Everything that is still a short name (`a`, `bb`, `foo$1`) could not
+  be recovered with confidence.
+* Class files whose `InnerClasses` attribute was stripped are decompiled as
+  separate top-level files named `Outer$Inner.java`.
+* Parameter names were not preserved by the obfuscator either. They were restored
+  from the reference decompilation for the 417 methods whose counterpart could be
+  matched exactly and are carried in the `MethodParameters` attribute; parameters
+  of the remaining methods, and all local variables, still appear as `var1`, `var2`,
+  ...
+* Method bodies are otherwise complete and compile-shaped; Vineflower has only
+  re-inserted explicit casts, `(Object)` casts and redundant parentheses.

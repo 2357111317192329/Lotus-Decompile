@@ -1,0 +1,3 @@
+# kind	class	our name	signature	name(s) of the reference method with the same body	name-unknown-in-reference
+method	AutoKit	matchesQty	('ItemQty', 'ItemStack')boolean	matchesTemplate	True
+method	AutoPlaceMap	lambda$doPlace$5	('PlaceMapPos', 'ItemFrameEntity')void	doPlace	True
