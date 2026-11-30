@@ -1,0 +1,21 @@
+package com.xiaohe66.mc.meteor.lotus.mixin;
+
+import com.xiaohe66.mc.meteor.lotus.KeyboardInputTickEvent;
+import meteordevelopment.meteorclient.MeteorClient;
+import net.minecraft.client.input.Input;
+import net.minecraft.client.input.KeyboardInput;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+
+@Mixin(KeyboardInput.class)
+public abstract class MixinKeyboardInput extends Input {
+   @Inject(method = "tick", at = @At("TAIL"))
+   private void isPressed(CallbackInfo callbackInfo) {
+      KeyboardInputTickEvent event = new KeyboardInputTickEvent();
+      event.a(this.playerInput);
+      MeteorClient.EVENT_BUS.post(event);
+      this.playerInput = event.a();
+   }
+}
