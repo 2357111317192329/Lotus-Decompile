@@ -1,67 +1,17 @@
-/*
- * Decompiled with CFR 0.152.
- * 
- * Could not load the following classes:
- *  baritone.api.event.listener.AbstractGameEventListener
- *  meteordevelopment.meteorclient.settings.BoolSetting$Builder
- *  meteordevelopment.meteorclient.settings.IntSetting$Builder
- *  meteordevelopment.meteorclient.settings.Setting
- *  meteordevelopment.meteorclient.settings.SettingGroup
- *  meteordevelopment.meteorclient.utils.Utils
- *  meteordevelopment.meteorclient.utils.misc.Names
- *  meteordevelopment.meteorclient.utils.player.ChatUtils
- *  meteordevelopment.meteorclient.utils.player.FindItemResult
- *  meteordevelopment.meteorclient.utils.player.InvUtils
- *  net.minecraft.util.Hand
- *  net.minecraft.util.ActionResult
- *  net.minecraft.entity.Entity
- *  net.minecraft.entity.EntityType
- *  net.minecraft.entity.decoration.ItemFrameEntity
- *  net.minecraft.entity.passive.VillagerEntity
- *  net.minecraft.entity.player.PlayerEntity
- *  net.minecraft.entity.player.PlayerInventory
- *  net.minecraft.entity.projectile.ProjectileUtil
- *  net.minecraft.screen.ScreenHandler
- *  net.minecraft.screen.MerchantScreenHandler
- *  net.minecraft.item.Item
- *  net.minecraft.item.ItemStack
- *  net.minecraft.item.Items
- *  net.minecraft.enchantment.Enchantment
- *  net.minecraft.village.TradeOffer
- *  net.minecraft.village.TradeOfferList
- *  net.minecraft.world.GameMode
- *  net.minecraft.util.math.BlockPos
- *  net.minecraft.util.math.Direction
- *  net.minecraft.util.math.Position
- *  net.minecraft.util.math.Box
- *  net.minecraft.util.math.Vec3d
- *  net.minecraft.block.entity.BlockEntityType
- *  net.minecraft.network.packet.Packet
- *  net.minecraft.block.BlockState
- *  net.minecraft.network.packet.c2s.play.SelectMerchantTradeC2SPacket
- *  net.minecraft.client.MinecraftClient
- *  net.minecraft.village.VillagerProfession
- *  net.minecraft.util.hit.EntityHitResult
- *  net.minecraft.registry.RegistryKey
- *  net.minecraft.registry.entry.RegistryEntry
- *  net.minecraft.village.TradedItem
- *  org.slf4j.Logger
- *  org.slf4j.LoggerFactory
- */
 package com.xiaohe66.mc.meteor.lotus.modules;
 
 import baritone.api.event.listener.AbstractGameEventListener;
+import com.xiaohe66.mc.meteor.lotus.bo.ItemBo;
 import com.xiaohe66.mc.meteor.lotus.modules.step.Steps;
 import com.xiaohe66.mc.meteor.lotus.modules.villager.VillagerEntityWarp;
 import com.xiaohe66.mc.meteor.lotus.modules.villager.VillagerSettingWarp;
 import com.xiaohe66.mc.meteor.lotus.modules.villager.VillagerType;
 import com.xiaohe66.mc.meteor.lotus.util.EnchantmentUtils;
 import com.xiaohe66.mc.meteor.lotus.util.HeInvUtils;
+import com.xiaohe66.mc.meteor.lotus.util.HeItemUtils;
 import com.xiaohe66.mc.meteor.lotus.util.HePosUtils;
 import com.xiaohe66.mc.meteor.lotus.util.HeRotationUtils;
-import com.xiaohe66.mc.meteor.lotus.modules.WalkModule;
 
-import com.xiaohe66.mc.meteor.lotus.bo.ItemBo;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -72,7 +22,6 @@ import java.util.stream.Collectors;
 import meteordevelopment.meteorclient.settings.BoolSetting;
 import meteordevelopment.meteorclient.settings.IntSetting;
 import meteordevelopment.meteorclient.settings.Setting;
-import meteordevelopment.meteorclient.settings.SettingGroup;
 import meteordevelopment.meteorclient.utils.Utils;
 import meteordevelopment.meteorclient.utils.misc.Names;
 import meteordevelopment.meteorclient.utils.player.ChatUtils;
@@ -87,13 +36,11 @@ import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityType;
 import net.minecraft.entity.decoration.ItemFrameEntity;
 import net.minecraft.entity.passive.VillagerEntity;
-import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.entity.player.PlayerInventory;
 import net.minecraft.entity.projectile.ProjectileUtil;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
-import net.minecraft.network.packet.Packet;
 import net.minecraft.network.packet.c2s.play.SelectMerchantTradeC2SPacket;
 import net.minecraft.registry.RegistryKey;
 import net.minecraft.screen.MerchantScreenHandler;
@@ -102,9 +49,7 @@ import net.minecraft.util.ActionResult;
 import net.minecraft.util.Hand;
 import net.minecraft.util.hit.EntityHitResult;
 import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Box;
 import net.minecraft.util.math.Direction;
-import net.minecraft.util.math.Position;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.village.TradeOffer;
 import net.minecraft.village.TradeOfferList;
@@ -115,6 +60,8 @@ import org.slf4j.LoggerFactory;
 
 public class VillagerTrader extends WalkModule implements AbstractGameEventListener {
     private static final Logger log = LoggerFactory.getLogger(VillagerTrader.class);
+    private static final int firstTraderTime = 2000;
+    private static final int secondTraderTime = 9000;
     private final Setting<Boolean> debug = sgGeneral.add(new BoolSetting.Builder()
         .name("调试模式")
         .description("调试模式会将一些信息输出到log中")
@@ -147,11 +94,9 @@ public class VillagerTrader extends WalkModule implements AbstractGameEventListe
         .defaultValue(false)
         .onChanged(this::init)
         .build());
-    private static final int firstTraderTime = 2000;
-    private static final int secondTraderTime = 9000;
     private final Map<VillagerType, VillagerSettingWarp> villagerSettingWarpMap;
-    private List<VillagerEntityWarp> villagerList;
-    private Map<ItemBo, BlockPos> putPosMap;
+    private List<VillagerEntityWarp> villagerList = Collections.emptyList();
+    private Map<ItemBo, BlockPos> putPosMap = Collections.emptyMap();
     private BlockPos moneyPos;
     private BlockPos bookPos;
     private VillagerSettingWarp curVillagerSettingWarp;
@@ -159,17 +104,15 @@ public class VillagerTrader extends WalkModule implements AbstractGameEventListe
     private ItemBo curPutVillagerItem;
     private BlockPos curTakePos;
     private Item curTakeItem;
-    private List<ItemBo> buyVillagerItemList;
+    private List<ItemBo> buyVillagerItemList = Collections.emptyList();
     private VillagerEntityWarp currentVillager;
     private long waitStartTime;
-    private int tradeIndex;
+    private int tradeIndex = 0;
+    private int curTraderTime;
+    private long lastStatusLogMillis;
 
     public VillagerTrader() {
         super("A自动村民交易", "自动和村民交易。展示框下2格的盒子卸货、最近的木桶补绿宝石, 展示框放书的箱子补给书");
-        this.villagerList = Collections.emptyList();
-        this.putPosMap = Collections.emptyMap();
-        this.buyVillagerItemList = Collections.emptyList();
-        this.tradeIndex = 0;
         this.addStep(Steps.GOTO_PUT_ITEM, this::gotoPutIfNeed);
         this.addStep(Steps.PUT_ITEM, this::put);
         this.addStep(Steps.GOTO_TAKE_ITEM, this::gotoTakeIfNotFull);
@@ -179,7 +122,7 @@ public class VillagerTrader extends WalkModule implements AbstractGameEventListe
         this.addStep(Steps.OPEN_TRADE, this::openTrade);
         this.addStep(Steps.EXECUTE_TRADE, this::executeTrade);
         this.addStep(Steps.WAIT, this::waitTrade);
-        this.villagerSettingWarpMap = new LinkedHashMap<VillagerType, VillagerSettingWarp>();
+        this.villagerSettingWarpMap = new LinkedHashMap<>();
         this.villagerSettingWarpMap.put(VillagerType.牧师, this.villagerSettingWarp1);
         this.villagerSettingWarpMap.put(VillagerType.农民, this.villagerSettingWarp2);
         this.villagerSettingWarpMap.put(VillagerType.图书管理员, this.villagerSettingWarp3);
@@ -202,28 +145,27 @@ public class VillagerTrader extends WalkModule implements AbstractGameEventListe
     public void onActivate() {
         if (!this.isReady()) {
             this.toggle();
-            return;
-        }
-        GameMode currentGameMode = this.mc.interactionManager.getCurrentGameMode();
-        if (currentGameMode != GameMode.CREATIVE && currentGameMode != GameMode.SURVIVAL) {
-            return;
-        }
-        super.onActivate();
-        if (this.villagerList.isEmpty()) {
-            this.warning("启动前没有初始化, 自动初始化", new Object[0]);
-            this.init(false);
-            if (this.villagerList.isEmpty()) {
-                this.warning("自动初始化失败", new Object[0]);
-                this.toggle();
-                return;
+        } else {
+            GameMode gameMode = this.mc.interactionManager.getCurrentGameMode();
+            if (gameMode == GameMode.CREATIVE || gameMode == GameMode.SURVIVAL) {
+                super.onActivate();
+                if (this.villagerList.isEmpty()) {
+                    this.warning("启动前没有初始化, 自动初始化");
+                    this.init(false);
+                    if (this.villagerList.isEmpty()) {
+                        this.warning("自动初始化失败");
+                        this.toggle();
+                        return;
+                    }
+                }
+
+                this.warning("功能说明: 工作时间交易当天第1次, 非工作时间(15:00~次日8:00)交易当天第2次, 这样交易不会导致涨价");
+                this.delayStart();
             }
         }
-        this.delayStart();
     }
 
     private void init(Boolean enable) {
-        BlockPos moneyPos;
-        BlockPos takeBookPos;
         if (!Boolean.TRUE.equals(enable)) {
             return;
         }
@@ -231,69 +173,80 @@ public class VillagerTrader extends WalkModule implements AbstractGameEventListe
         this.villagerList.clear();
         List<VillagerEntityWarp> villagerList = this.getVillagerEntity();
         if (villagerList.isEmpty()) {
-            this.warning("附近没有合适村民", new Object[0]);
+            this.warning("附近没有合适村民");
             return;
         }
         Map<ItemBo, BlockPos> putPosMap = HePosUtils.getItemFrameKitPosMap(this.supplyRange.get());
         if (putPosMap.isEmpty()) {
-            this.warning("找不到<卸货容器>", new Object[0]);
+            this.warning("找不到<卸货容器>");
             return;
         }
         if (this.villagerSettingWarp3.needBuyEnchantment() || this.villagerSettingWarp7.needBuyEnchantment()) {
-            takeBookPos = this.getTakeBookPos();
+            BlockPos takeBookPos = this.getTakeBookPos();
             if (takeBookPos == null) {
-                this.warning("找不到<书>补给位置", new Object[0]);
+                this.warning("找不到<书>补给位置");
                 return;
             }
             this.bookPos = takeBookPos;
         }
-        moneyPos = null;
+
+        BlockPos moneyPos = null;
         double nearestBarrelDistance = Double.MAX_VALUE;
+
         for (BlockEntity blockEntity : Utils.blockEntities()) {
             BlockEntityType<?> blockEntityType = blockEntity.getType();
-            double distance = this.mc.player.getEntityPos().distanceTo(blockEntity.getPos().toCenterPos());
-            if (!BlockEntityType.BARREL.equals(blockEntityType) || !(distance < (double)this.supplyRange.get()) || !(distance < nearestBarrelDistance)) continue;
-            moneyPos = blockEntity.getPos();
-            nearestBarrelDistance = distance;
+            if (BlockEntityType.BARREL.equals(blockEntityType)) {
+                double distance = this.mc.player.getEntityPos().distanceTo(blockEntity.getPos().toCenterPos());
+                if (distance < this.supplyRange.get() && distance < nearestBarrelDistance) {
+                    moneyPos = blockEntity.getPos();
+                    nearestBarrelDistance = distance;
+                }
+            }
         }
+
         if (moneyPos == null) {
-            this.warning("找不到<绿宝石>补给位置", new Object[0]);
-            return;
+            this.warning("找不到<绿宝石>补给位置");
+        } else {
+            List<ItemBo> buyVillagerItemList = new ArrayList<>();
+            this.fillBuyItemList(buyVillagerItemList, this.villagerSettingWarp1);
+            this.fillBuyItemList(buyVillagerItemList, this.villagerSettingWarp2);
+            this.fillBuyItemList(buyVillagerItemList, this.villagerSettingWarp3);
+            this.fillBuyItemList(buyVillagerItemList, this.villagerSettingWarp4);
+            this.fillBuyItemList(buyVillagerItemList, this.villagerSettingWarp5);
+            this.fillBuyItemList(buyVillagerItemList, this.villagerSettingWarp6);
+            this.fillBuyItemList(buyVillagerItemList, this.villagerSettingWarp7);
+            if (buyVillagerItemList.isEmpty()) {
+                this.warning("未配置<购买物>");
+            } else {
+                for (ItemBo itemBo : buyVillagerItemList) {
+                    if (!putPosMap.containsKey(itemBo)) {
+                        this.warning("缺少卸货容器:" + itemBo.getName());
+                        return;
+                    }
+                }
+
+                this.villagerList = villagerList;
+                this.putPosMap = putPosMap;
+                this.moneyPos = moneyPos;
+                this.buyVillagerItemList = buyVillagerItemList;
+                this.waitStartTime = -1L;
+                this.tradeIndex = 0;
+                this.curVillagerSettingWarp = this.villagerSettingWarp1;
+                this.info("初始化完毕");
+            }
         }
-        List<ItemBo> buyVillagerItemList = new ArrayList<ItemBo>();
-        this.fillBuyItemList(buyVillagerItemList, this.villagerSettingWarp1);
-        this.fillBuyItemList(buyVillagerItemList, this.villagerSettingWarp2);
-        this.fillBuyItemList(buyVillagerItemList, this.villagerSettingWarp3);
-        this.fillBuyItemList(buyVillagerItemList, this.villagerSettingWarp4);
-        this.fillBuyItemList(buyVillagerItemList, this.villagerSettingWarp5);
-        this.fillBuyItemList(buyVillagerItemList, this.villagerSettingWarp6);
-        this.fillBuyItemList(buyVillagerItemList, this.villagerSettingWarp7);
-        if (buyVillagerItemList.isEmpty()) {
-            this.warning("未配置<购买物>", new Object[0]);
-            return;
-        }
-        for (ItemBo villagerItem : buyVillagerItemList) {
-            if (putPosMap.containsKey(villagerItem)) continue;
-            this.warning("缺少卸货容器:" + villagerItem.getName(), new Object[0]);
-            return;
-        }
-        this.villagerList = villagerList;
-        this.putPosMap = putPosMap;
-        this.moneyPos = moneyPos;
-        this.buyVillagerItemList = buyVillagerItemList;
-        this.waitStartTime = -1L;
-        this.tradeIndex = 0;
-        this.curVillagerSettingWarp = this.villagerSettingWarp1;
-        this.info("初始化完毕", new Object[0]);
     }
 
     private BlockPos getTakeBookPos() {
-        List<ItemFrameEntity> itemFrameList = this.mc.world.getEntitiesByClass(ItemFrameEntity.class, this.mc.player.getBoundingBox().expand((double)this.supplyRange.get()), frame -> frame.getHeldItemStack().getItem() == Items.BOOK);
-        for (ItemFrameEntity itemFrame : itemFrameList) {
+        for (ItemFrameEntity itemFrame : this.mc.world.getEntitiesByClass(
+            ItemFrameEntity.class, this.mc.player.getBoundingBox().expand(this.supplyRange.get()), value -> value.getHeldItemStack().getItem() == Items.BOOK
+        )) {
             Optional<BlockPos> chestPos = HePosUtils.getOtherChestPos(itemFrame);
-            if (!chestPos.isPresent()) continue;
-            return chestPos.get();
+            if (chestPos.isPresent()) {
+                return chestPos.get();
+            }
         }
+
         return null;
     }
 
@@ -302,6 +255,7 @@ public class VillagerTrader extends WalkModule implements AbstractGameEventListe
             for (Item item : villagerSettingWarp.getBuyItem()) {
                 buyVillagerItemList.add(new ItemBo(item));
             }
+
             if (villagerSettingWarp.getType() == VillagerType.图书管理员) {
                 for (RegistryKey<Enchantment> enchantment : villagerSettingWarp.getBuyEnchantment()) {
                     buyVillagerItemList.add(new ItemBo(Items.ENCHANTED_BOOK, enchantment));
@@ -328,8 +282,8 @@ public class VillagerTrader extends WalkModule implements AbstractGameEventListe
         } else if (day > waitStartDay || timeOfDay > 2020L) {
             ok = true;
         }
+
         if (ok) {
-            this.info("开始交易", new Object[0]);
             this.waitStartTime = -1L;
             this.step = Steps.GOTO_PUT_ITEM;
         } else {
@@ -338,213 +292,265 @@ public class VillagerTrader extends WalkModule implements AbstractGameEventListe
         }
     }
 
+    private int getTraderTimeIndex() {
+        long timeOfDay = this.mcTime() % 24000L;
+        return timeOfDay >= 2000L && timeOfDay < 9000L ? 1 : 2;
+    }
+
+    private static String getTraderTimeText(int traderTime) {
+        return traderTime == 1 ? "工作时间(8:00)" : "非工作时间(15:00)";
+    }
+
     private boolean needClean() {
-        FindItemResult findItemResult = InvUtils.find(new Item[]{Items.EMERALD});
-        int count = findItemResult.found() ? findItemResult.count() : 0;
-        ScreenHandler currentScreenHandler = this.mc.player.currentScreenHandler;
-        if (currentScreenHandler instanceof MerchantScreenHandler) {
-            MerchantScreenHandler screenHandler = (MerchantScreenHandler)currentScreenHandler;
-            ItemStack itemStack = screenHandler.getSlot(0).getStack();
-            this.printLog("needClear itemStack : " + String.valueOf(itemStack), new Object[0]);
-            if (itemStack.getItem() == Items.EMERALD) {
-                count += itemStack.getCount();
+        FindItemResult findResult = InvUtils.find(Items.EMERALD);
+        int count = findResult.found() ? findResult.count() : 0;
+        if (this.mc.player.currentScreenHandler instanceof MerchantScreenHandler screenHandler) {
+            ItemStack stack = screenHandler.getSlot(0).getStack();
+            this.breakStep("needClear itemStack : " + stack);
+            if (stack.getItem() == Items.EMERALD) {
+                count += stack.getCount();
             }
         }
+
         if (this.curVillagerSettingWarp.needBuyEnchantment()) {
             int need = Math.min(this.curVillagerSettingWarp.getMaxMoney() * 12, 64);
             if (count < need) {
                 return true;
             }
-            FindItemResult findBookResult = InvUtils.find(new Item[]{Items.BOOK});
+            FindItemResult findBookResult = InvUtils.find(Items.BOOK);
             int bookCount = findBookResult.found() ? findBookResult.count() : 0;
             if (bookCount < 12) {
                 return true;
             }
-            PlayerInventory playerInventory = this.mc.player.getInventory();
+            PlayerInventory inventory = this.mc.player.getInventory();
             int emptyQty = 0;
-            for (int i = 0; i < 36; ++i) {
-                ItemStack itemStack = playerInventory.getStack(i);
-                if (!itemStack.isEmpty()) continue;
-                ++emptyQty;
+
+            for (int slotIndex = 0; slotIndex < 36; slotIndex++) {
+                ItemStack stack = inventory.getStack(slotIndex);
+                if (stack.isEmpty()) {
+                    emptyQty++;
+                }
             }
+
             return emptyQty < 12;
         }
+
         int need = Math.min(this.curVillagerSettingWarp.getMaxMoney() * 12, 64);
         if (count < need) {
             return true;
         }
-        PlayerInventory playerInventory = this.mc.player.getInventory();
-        for (int i = 0; i < 36; ++i) {
-            ItemStack itemStack = playerInventory.getStack(i);
-            if (!itemStack.isEmpty()) continue;
-            return false;
+        PlayerInventory inventory = this.mc.player.getInventory();
+
+        for (int slotIndex = 0; slotIndex < 36; slotIndex++) {
+            ItemStack stack = inventory.getStack(slotIndex);
+            if (stack.isEmpty()) {
+                return false;
+            }
         }
+
         return true;
     }
 
     private void executeTrade() {
-        if (!(this.mc.player.currentScreenHandler instanceof MerchantScreenHandler)) {
+        if (!(this.mc.player.currentScreenHandler instanceof MerchantScreenHandler screenHandler)) {
             this.setDelay();
             this.step = Steps.OPEN_TRADE;
-            return;
-        }
-        MerchantScreenHandler handler = (MerchantScreenHandler)this.mc.player.currentScreenHandler;
-        TradeOfferList tradeOfferList = handler.getRecipes();
-        while (this.tradeIndex < tradeOfferList.size()) {
-            TradeOffer trade = (TradeOffer)tradeOfferList.get(this.tradeIndex);
-            ItemStack sellItemStack = trade.getSellItem();
-            Item sellItemValue = sellItemStack.getItem();
-            TradedItem firstBuyItem = trade.getFirstBuyItem();
-            if (trade.getMaxUses() > trade.getUses()) {
-                ItemStack firstBuyItemStamp = firstBuyItem.itemStack();
-                Item firstBuyItemValue = firstBuyItemStamp.getItem();
-                boolean need = false;
-                if (firstBuyItemValue == Items.EMERALD) {
-                    if (this.curVillagerSettingWarp.getBuyItem().contains(sellItemValue)) {
-                        need = true;
-                    } else if (this.curVillagerSettingWarp.getType() == VillagerType.图书管理员 && sellItemValue == Items.ENCHANTED_BOOK) {
-                        RegistryKey<Enchantment> enchantmentOne = EnchantmentUtils.getEnchantmentOne(sellItemStack);
-                        need = this.curVillagerSettingWarp.getBuyEnchantment().contains(enchantmentOne);
+        } else {
+            TradeOfferList tradeOfferList = screenHandler.getRecipes();
+
+            for (; this.tradeIndex < tradeOfferList.size(); this.tradeIndex++) {
+                TradeOffer tradeOffer = tradeOfferList.get(this.tradeIndex);
+                ItemStack sellStack = tradeOffer.getSellItem();
+                Item sellItem = sellStack.getItem();
+                TradedItem tradedItem = tradeOffer.getFirstBuyItem();
+                if (tradeOffer.getMaxUses() > tradeOffer.getUses()) {
+                    ItemStack firstBuyStack = tradedItem.itemStack();
+                    Item firstBuyItem = firstBuyStack.getItem();
+                    boolean need = false;
+                    if (firstBuyItem == Items.EMERALD) {
+                        if (this.curVillagerSettingWarp.getBuyItem().contains(sellItem)) {
+                            need = true;
+                        } else if (this.curVillagerSettingWarp.getType() == VillagerType.图书管理员 && sellItem == Items.ENCHANTED_BOOK) {
+                            RegistryKey<Enchantment> enchantmentOne = EnchantmentUtils.getEnchantmentOne(sellStack);
+                            need = this.curVillagerSettingWarp.getBuyEnchantment().contains(enchantmentOne);
+                        }
                     }
-                }
-                if (need) {
-                    int originCount = trade.getOriginalFirstBuyItem().getCount();
-                    int sellCount = originCount + trade.getSpecialPrice();
-                    if (trade.getDemandBonus() > 0) {
-                        sellCount = (int)((float)sellCount + (float)originCount * trade.getPriceMultiplier() * (float)trade.getDemandBonus());
-                    }
-                    this.printLog("priceMultiplier : " + trade.getPriceMultiplier(), new Object[0]);
-                    this.printLog("demandBonus : " + trade.getDemandBonus(), new Object[0]);
-                    this.printLog("firstBuyItemCount : " + firstBuyItem.count(), new Object[0]);
-                    this.printLog("originCount : " + originCount, new Object[0]);
-                    this.printLog("specialPrice : " + trade.getSpecialPrice(), new Object[0]);
-                    this.printLog("sellCount : " + sellCount, new Object[0]);
-                    if (sellCount > this.curVillagerSettingWarp.getMaxMoney()) {
-                        this.warning("价格超过设定上限, 不交易", new Object[0]);
-                    } else {
-                        if (this.needClean()) {
-                            this.delayCloseNext(Steps.GOTO_PUT_ITEM);
+
+                    if (need) {
+                        int originCount = tradeOffer.getOriginalFirstBuyItem().getCount();
+                        int sellCount = originCount + tradeOffer.getSpecialPrice();
+                        if (tradeOffer.getDemandBonus() > 0) {
+                            sellCount = (int) (sellCount + originCount * tradeOffer.getPriceMultiplier() * tradeOffer.getDemandBonus());
+                        }
+
+                        this.breakStep("priceMultiplier : " + tradeOffer.getPriceMultiplier());
+                        this.breakStep("demandBonus : " + tradeOffer.getDemandBonus());
+                        this.breakStep("firstBuyItemCount : " + tradedItem.count());
+                        this.breakStep("originCount : " + originCount);
+                        this.breakStep("specialPrice : " + tradeOffer.getSpecialPrice());
+                        this.breakStep("sellCount : " + sellCount);
+                        if (sellCount <= this.curVillagerSettingWarp.getMaxMoney()) {
+                            if (this.needClean()) {
+                                this.delayCloseNext(Steps.GOTO_PUT_ITEM);
+                                return;
+                            }
+
+                            screenHandler.setRecipeIndex(this.tradeIndex);
+                            screenHandler.switchTo(this.tradeIndex);
+                            MinecraftClient.getInstance().getNetworkHandler().sendPacket(new SelectMerchantTradeC2SPacket(this.tradeIndex));
+                            InvUtils.shiftClick().slotId(2);
+                            this.setDelay();
                             return;
                         }
-                        handler.setRecipeIndex(this.tradeIndex);
-                        handler.switchTo(this.tradeIndex);
-                        MinecraftClient.getInstance().getNetworkHandler().sendPacket((Packet)new SelectMerchantTradeC2SPacket(this.tradeIndex));
-                        InvUtils.shiftClick().slotId(2);
-                        this.setDelay();
-                        return;
+
+                        this.warning("价格超过设定上限, 不交易");
                     }
                 }
             }
-            ++this.tradeIndex;
+
+            this.currentVillager.setLastTradeTime(this.mcTime());
+            this.tradeIndex = 0;
+            this.delayCloseNext(Steps.NEXT);
         }
-        this.currentVillager.setLastTradeTime(this.mcTime());
-        this.tradeIndex = 0;
-        this.delayCloseNext(Steps.NEXT);
     }
 
     private void openTrade() {
-        VillagerEntity villager = this.currentVillager.getVillager();
-        if (villager == null) {
+        VillagerEntity villagerEntity = this.currentVillager.getVillager();
+        if (villagerEntity == null) {
             this.currentVillager.setLastTradeTime(this.mcTime());
             this.next();
-            return;
-        }
-        Vec3d villagerPos = villager.getEntityPos();
-        Vec3d playerPos = this.mc.player.getEntityPos();
-        double distance = villagerPos.distanceTo(playerPos);
-        if (distance > (double)this.minDistance.get() + 0.5) {
-            this.printLog("distance false");
-            this.currentVillager.setLastFailTime(this.mcTime());
-            this.next();
-            return;
-        }
-        if (!villager.isAlive()) {
-            this.info("村民挂了?", new Object[0]);
-            this.currentVillager.setLastTradeTime(this.mcTime());
-            this.next();
-            return;
-        }
-        this.printLog("openTrade");
-        EntityHitResult entityHitResult = ProjectileUtil.raycast((Entity)this.mc.player, (Vec3d)playerPos, (Vec3d)villagerPos, (Box)villager.getBoundingBox(), Entity::canHit, (double)playerPos.squaredDistanceTo(villagerPos));
-        if (entityHitResult == null) {
-            if (this.debug.get()) {
-                this.info("射线检测不通过", new Object[0]);
-            }
-            HeRotationUtils.rotate(villager.getEyePos(), () -> {
-                EntityHitResult location = new EntityHitResult(villager, villager.getBoundingBox().getCenter());
-                this.mc.interactionManager.interactEntityAtLocation(this.mc.player,villager,location, Hand.MAIN_HAND);
-                this.step = Steps.EXECUTE_TRADE;
-            });
         } else {
-            if (this.debug.get()) {
-                this.info("射线检测通过", new Object[0]);
-            }
-            HeRotationUtils.rotate(entityHitResult.getPos(), () -> {
-                ActionResult actionResult = this.mc.interactionManager.interactEntityAtLocation((PlayerEntity)this.mc.player, (Entity)villager, entityHitResult, Hand.MAIN_HAND);
-                if (!actionResult.isAccepted()) {
-                    EntityHitResult location2 = new EntityHitResult(villager, villager.getBoundingBox().getCenter());
-                    this.mc.interactionManager.interactEntityAtLocation(this.mc.player,villager,location2, Hand.MAIN_HAND);
-                    this.step = Steps.EXECUTE_TRADE;
+            Vec3d villagerPos = villagerEntity.getEntityPos();
+            Vec3d playerPos = this.mc.player.getEntityPos();
+            double distance = villagerPos.distanceTo(playerPos);
+            if (distance > this.minDistance.get() + 0.5) {
+                this.breakStep("distance false");
+                this.currentVillager.setLastFailTime(this.mcTime());
+                this.next();
+            } else if (!villagerEntity.isAlive()) {
+                this.info("村民挂了?");
+                this.currentVillager.setLastTradeTime(this.mcTime());
+                this.next();
+            } else {
+                this.breakStep("openTrade");
+                EntityHitResult entityHitResult = ProjectileUtil.raycast(
+                    this.mc.player, playerPos, villagerPos, villagerEntity.getBoundingBox(), Entity::canHit, playerPos.squaredDistanceTo(villagerPos)
+                );
+                if (entityHitResult == null) {
+                    if (this.debug.get()) {
+                        this.info("射线检测不通过");
+                    }
+
+                    HeRotationUtils.rotate(villagerEntity.getEyePos(), () -> {
+                        this.mc.interactionManager.interactEntity(this.mc.player, villagerEntity, Hand.MAIN_HAND);
+                        this.step = Steps.EXECUTE_TRADE;
+                    });
                 } else {
-                    ChatUtils.error("无法打开交易界面，重试中...", (Object[])new Object[0]);
+                    if (this.debug.get()) {
+                        this.info("射线检测通过");
+                    }
+
+                    HeRotationUtils.rotate(entityHitResult.getPos(), () -> {
+                        ActionResult actionResult = this.mc.interactionManager.interactEntityAtLocation(this.mc.player, villagerEntity, entityHitResult, Hand.MAIN_HAND);
+                        if (!actionResult.isAccepted()) {
+                            this.mc.interactionManager.interactEntity(this.mc.player, villagerEntity, Hand.MAIN_HAND);
+                            this.step = Steps.EXECUTE_TRADE;
+                        } else {
+                            ChatUtils.error("无法打开交易界面，重试中...");
+                        }
+                    });
                 }
-            });
+
+                this.setDelay(this.delay.get() * 2);
+            }
         }
-        this.setDelay(this.delay.get() * 2);
     }
 
     private void next() {
-        boolean needPut;
-        if (this.needClean() && (needPut = this.tryPut())) {
+        int traderTime = this.getTraderTimeIndex();
+        if (traderTime != this.curTraderTime) {
+            this.curTraderTime = traderTime;
+            this.warning("已进入" + getTraderTimeText(traderTime) + "，开始下一轮交易");
+        }
+
+        if (this.needClean() && this.tryPut()) {
             return;
         }
+
         long time = this.mcTime();
         long timeOfDay = time % 24000L;
         long day = time / 24000L;
-        this.printLog("day : " + day);
-        this.printLog("timeOfDay : " + timeOfDay);
-        List<VillagerEntityWarp> validVillagerList = timeOfDay > 9000L ? this.villagerList.stream().filter(warp -> warp.getDay() < day || warp.getTimeOfDay() < 8900L).filter(warp -> warp.getLastTradeTime() < time - 100L).collect(Collectors.toList()) : (timeOfDay > 2020L ? this.villagerList.stream().filter(warp -> warp.getDay() < day || warp.getTimeOfDay() < 2000L).filter(warp -> warp.getLastTradeTime() < time - 100L).collect(Collectors.toList()) : this.villagerList.stream().filter(warp -> warp.getDay() < day && warp.getTimeOfDay() < 8900L).filter(warp -> warp.getLastTradeTime() < time - 100L).collect(Collectors.toList()));
-        Map<VillagerType, List<VillagerEntityWarp>> typeListMap = validVillagerList.stream().collect(Collectors.groupingBy(VillagerEntityWarp::getVillagerType));
-        VillagerSettingWarp settingWarp = null;
-        for (Map.Entry<VillagerType, VillagerSettingWarp> entry : this.villagerSettingWarpMap.entrySet()) {
-            if (!typeListMap.containsKey(entry.getKey())) continue;
-            validVillagerList = typeListMap.get(entry.getKey());
-            settingWarp = entry.getValue();
-            break;
+        this.breakStep("day : " + day);
+        this.breakStep("timeOfDay : " + timeOfDay);
+        List<VillagerEntityWarp> validVillagerList;
+        if (timeOfDay > 9000L) {
+            validVillagerList = this.villagerList
+                .stream()
+                .filter(warp -> warp.getDay() < day || warp.getTimeOfDay() < 8900L)
+                .filter(warp -> warp.getLastFailTime() < time - 100L)
+                .collect(Collectors.toList());
+        } else if (timeOfDay > 2020L) {
+            validVillagerList = this.villagerList
+                .stream()
+                .filter(warp -> warp.getDay() < day || warp.getTimeOfDay() < 2000L)
+                .filter(warp -> warp.getLastFailTime() < time - 100L)
+                .collect(Collectors.toList());
+        } else {
+            validVillagerList = this.villagerList
+                .stream()
+                .filter(warp -> warp.getDay() < day && warp.getTimeOfDay() < 8900L)
+                .filter(warp -> warp.getLastFailTime() < time - 100L)
+                .collect(Collectors.toList());
         }
+
+        Map<VillagerType, List<VillagerEntityWarp>> villagerListByType = validVillagerList.stream().collect(Collectors.groupingBy(VillagerEntityWarp::getVillagerType));
+        VillagerSettingWarp settingWarp = null;
+
+        for (Map.Entry<VillagerType, VillagerSettingWarp> entry : this.villagerSettingWarpMap.entrySet()) {
+            if (villagerListByType.containsKey(entry.getKey())) {
+                validVillagerList = villagerListByType.get(entry.getKey());
+                settingWarp = entry.getValue();
+                break;
+            }
+        }
+
         if (settingWarp != null) {
             this.curVillagerSettingWarp = settingWarp;
         } else {
-            validVillagerList = typeListMap.getOrDefault(this.villagerSettingWarp7.getType(), Collections.emptyList());
+            validVillagerList = villagerListByType.getOrDefault(this.villagerSettingWarp7.getType(), Collections.emptyList());
             if (!validVillagerList.isEmpty()) {
                 this.curVillagerSettingWarp = this.villagerSettingWarp7;
             }
         }
+
         VillagerEntityWarp best = null;
         Vec3d playerPos = this.mc.player.getEntityPos();
         double nearestDistance = Double.MAX_VALUE;
+
         for (VillagerEntityWarp warp : validVillagerList) {
             this.printLog("warpDay : {}, timeOfDay : {}", warp.getDay(), warp.getTimeOfDay());
             double distance = warp.getOperatePosCenter().distanceTo(playerPos);
-            if (!(distance < nearestDistance)) continue;
-            best = warp;
-            nearestDistance = distance;
+            if (distance < nearestDistance) {
+                best = warp;
+                nearestDistance = distance;
+            }
         }
+
         if (best == null) {
-            this.info("准备待机", new Object[0]);
+            this.warning("所有村民已交易完，等待下一次" + getTraderTimeText(traderTime == 1 ? 2 : 1));
             this.waitStartTime = this.mcTime();
             this.step = Steps.GOTO_PUT_ITEM;
-            return;
+        } else {
+            this.printLog("find next : {}", best.getOperatePosCenter());
+            this.currentVillager = best;
+            BlockPos targetPos = this.currentVillager.getOperatePos();
+            if (!targetPos.isWithinDistance(this.mc.player.getEntityPos(), 300.0)) {
+                this.warning("寻路距离过远");
+                this.toggle();
+            } else {
+                this.gotoTargetIfNeed(targetPos, 0, Steps.OPEN_TRADE, null);
+            }
         }
-        this.printLog("find next : {}", best.getOperatePosCenter());
-        this.currentVillager = best;
-        BlockPos targetPos = this.currentVillager.getOperatePos();
-        if (!targetPos.isWithinDistance((Position)this.mc.player.getEntityPos(), 300.0)) {
-            this.warning("寻路距离过远", new Object[0]);
-            this.toggle();
-            return;
-        }
-        this.gotoTargetIfNeed(targetPos, 0, Steps.OPEN_TRADE, null);
     }
 
     private void tryNext() {
@@ -552,42 +558,42 @@ public class VillagerTrader extends WalkModule implements AbstractGameEventListe
     }
 
     private void take() {
-        this.openChest(this.curTakePos, (ScreenHandler screenHandler) -> {
-            FindItemResult findItemResult = InvUtils.find(new Item[]{this.curTakeItem});
+        this.openChest(this.curTakePos, screenHandler -> {
+            FindItemResult findResult = InvUtils.find(this.curTakeItem);
             int needSupplyQty = this.curTakeItem == Items.BOOK ? 1 : this.curVillagerSettingWarp.getSupplyQty();
-            if (findItemResult.found() && findItemResult.count() >= 64 * needSupplyQty) {
+            if (findResult.found() && findResult.count() >= 64 * needSupplyQty) {
                 HeInvUtils.closeCurScreen();
                 if (this.curTakeItem == Items.EMERALD) {
                     this.gotoTakeIfNotFull();
                 } else {
                     this.tryNext();
                 }
-                return;
-            }
-            ItemStack nextStack = this.nextScreenStack((ItemStack itemStack) -> itemStack.getItem() == this.curTakeItem);
-            if (nextStack.isEmpty()) {
-                this.warning("无法补给", new Object[0]);
-                this.stop();
-                this.delayStart();
             } else {
-                this.info("拿取:" + Names.get(this.curTakeItem), new Object[0]);
-                InvUtils.shiftClick().slotId(this.getCurScreenSlot());
-                this.setDelay();
+                ItemStack nextStack = this.nextScreenStack(value -> value.getItem() == this.curTakeItem);
+                if (nextStack.isEmpty()) {
+                    this.warning("无法补给");
+                    this.stop();
+                    this.delayStart();
+                } else {
+                    this.info("拿取:" + Names.get(this.curTakeItem));
+                    InvUtils.shiftClick().slotId(this.getCurScreenSlot());
+                    this.setDelay();
+                }
             }
         });
     }
 
     private void gotoTakeIfNotFull() {
-        FindItemResult findItemResult = InvUtils.find(new Item[]{Items.EMERALD});
-        if (!findItemResult.found() || findItemResult.count() < 64 * this.curVillagerSettingWarp.getSupplyQty()) {
+        FindItemResult findResult = InvUtils.find(Items.EMERALD);
+        if (!findResult.found() || findResult.count() < 64 * this.curVillagerSettingWarp.getSupplyQty()) {
             this.curTakePos = this.moneyPos;
             this.curTakeItem = Items.EMERALD;
             this.gotoTargetIfNeed(this.moneyPos, this.minDistance.get(), Steps.TAKE_ITEM, "补给绿宝石");
             return;
         }
-        boolean needBuyEnchantment = this.curVillagerSettingWarp.needBuyEnchantment();
-        if (needBuyEnchantment) {
-            FindItemResult findBookResult = InvUtils.find(new Item[]{Items.BOOK});
+
+        if (this.curVillagerSettingWarp.needBuyEnchantment()) {
+            FindItemResult findBookResult = InvUtils.find(Items.BOOK);
             if (!findBookResult.found() || findBookResult.count() < 64) {
                 this.curTakePos = this.bookPos;
                 this.curTakeItem = Items.BOOK;
@@ -595,6 +601,7 @@ public class VillagerTrader extends WalkModule implements AbstractGameEventListe
                 return;
             }
         }
+
         this.tryNext();
     }
 
@@ -602,101 +609,154 @@ public class VillagerTrader extends WalkModule implements AbstractGameEventListe
         Vec3d playerPos = this.mc.player.getEntityPos();
         ItemBo best = null;
         double nearestDistance = Double.MAX_VALUE;
+
         for (ItemBo buyVillagerItem : this.buyVillagerItemList) {
-            ItemStack nextPlayerStack = this.nextPlayerStack(buyVillagerItem::isSameItem);
-            if (nextPlayerStack.isEmpty()) continue;
-            BlockPos putPos = this.putPosMap.get(buyVillagerItem);
-            double distance = putPos.toCenterPos().distanceTo(playerPos);
-            if (!(distance < nearestDistance)) continue;
-            best = buyVillagerItem;
-            nearestDistance = distance;
+            ItemStack nextStack = this.findPlayerStackSkipLocked(buyVillagerItem::isSameItem);
+            if (!nextStack.isEmpty()) {
+                BlockPos putPos = this.putPosMap.get(buyVillagerItem);
+                double distance = putPos.toCenterPos().distanceTo(playerPos);
+                if (distance < nearestDistance) {
+                    best = buyVillagerItem;
+                    nearestDistance = distance;
+                }
+            }
         }
+
         if (best != null) {
             this.curPutPos = this.putPosMap.get(best);
             this.curPutVillagerItem = best;
             this.gotoTargetIfNeed(this.curPutPos, this.minDistance.get() + 1, Steps.PUT_ITEM, "前往卸货");
             return true;
+        } else {
+            return false;
         }
-        return false;
     }
 
     private void put() {
-        this.openChest(this.curPutPos, (ScreenHandler inventory) -> {
-            ItemStack nextStack = this.nextPlayerStack((ItemStack itemStack) -> this.curPutVillagerItem.isSameItem(itemStack));
-            if (nextStack.isEmpty()) {
-                FindItemResult findItemResult = InvUtils.findEmpty();
-                if (findItemResult.found()) {
+        if (!this.isKitPos(this.curPutPos)) {
+            this.status("指定位置不是盒子, 等待自动补盒");
+            this.setDelay();
+        } else {
+            this.openChest(this.curPutPos, screenHandler -> {
+                ItemStack nextStack = this.findPlayerStackSkipLocked(stack -> this.curPutVillagerItem.isSameItem(stack));
+                if (nextStack.isEmpty()) {
+                    FindItemResult findResult = InvUtils.findEmpty();
+                    if (findResult.found()) {
+                        HeInvUtils.closeCurScreen();
+                        this.gotoPutIfNeed();
+                    } else {
+                        HeInvUtils.closeCurScreen();
+                        this.warning("无法清空背包");
+                        this.stop();
+                        this.delayStart();
+                    }
+                } else if (this.isScreenFullOfItem(screenHandler)) {
                     HeInvUtils.closeCurScreen();
-                    this.gotoPutIfNeed();
+                    this.status("盒子已满, 等待自动补盒");
+                    this.setDelay(20);
                 } else {
-                    HeInvUtils.closeCurScreen();
-                    this.warning("无法清空背包", new Object[0]);
-                    this.stop();
-                    this.delayStart();
+                    InvUtils.shiftClick().slot(this.getCurPlayerSlot());
+                    this.setDelay();
                 }
-            } else {
-                InvUtils.shiftClick().slot(this.getCurPlayerSlot());
-                this.setDelay();
+            });
+        }
+    }
+
+    private boolean isKitPos(BlockPos pos) {
+        BlockState blockState = this.mc.world.getBlockState(pos);
+        return HeItemUtils.isShulkerBox(blockState.getBlock().asItem());
+    }
+
+    private boolean isScreenFullOfItem(ScreenHandler screenHandler) {
+        int size = this.getScreenMainSize();
+
+        for (int slotIndex = 0; slotIndex < size; slotIndex++) {
+            ItemStack stack = screenHandler.getSlot(slotIndex).getStack();
+            if (stack.isEmpty()) {
+                return false;
             }
-        });
+
+            if (this.curPutVillagerItem.isSameItem(stack) && stack.getCount() < stack.getMaxCount()) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private void status(String text) {
+        long now = System.currentTimeMillis();
+        if (now - this.lastStatusLogMillis >= 3000L) {
+            this.lastStatusLogMillis = now;
+            this.info(text + " : " + this.curPutPos.toShortString());
+        }
     }
 
     private void gotoPutIfNeed() {
-        boolean needPut = this.tryPut();
-        if (!needPut) {
+        if (!this.tryPut()) {
             this.gotoTakeIfNotFull();
         }
     }
 
     private List<VillagerEntityWarp> getVillagerEntity() {
-        List<VillagerEntityWarp> villagerList = new ArrayList<VillagerEntityWarp>();
+        List<VillagerEntityWarp> villagerList = new ArrayList<>();
+
         for (Entity entity : this.mc.world.getEntities()) {
-            if (!EntityType.VILLAGER.equals(entity.getType())) continue;
+            if (!EntityType.VILLAGER.equals(entity.getType())) {
+                continue;
+            }
             double y = entity.getEntityPos().getY() - this.mc.player.getY();
-            if (!(y >= -2.0) || !(y <= 2.0)) continue;
-            VillagerEntity villager = (VillagerEntity)entity;
-            VillagerType currentType = VillagerType.fromEntry(villager.getVillagerData().profession());
-            if (currentType == null) continue;
-            VillagerSettingWarp villagerSettingWarp = this.villagerSettingWarpMap.getOrDefault(currentType, this.villagerSettingWarp7);
-            if (!villagerSettingWarp.isOpen() || currentType != villagerSettingWarp.getType()) continue;
-            BlockPos pos = this.getOperatePos(villager, currentType, Direction.EAST);
-            if (pos == null) {
-                pos = this.getOperatePos(villager, currentType, Direction.SOUTH);
+            if (y >= -2.0 && y <= 2.0) {
+                VillagerEntity villagerEntity = (VillagerEntity) entity;
+                VillagerType villagerType = VillagerType.fromEntry(villagerEntity.getVillagerData().profession());
+                if (villagerType == null) {
+                    continue;
+                }
+                VillagerSettingWarp villagerSettingWarp = this.villagerSettingWarpMap.getOrDefault(villagerType, this.villagerSettingWarp7);
+                if (villagerSettingWarp.isOpen() && villagerType == villagerSettingWarp.getType()) {
+                    BlockPos pos = this.getOperatePos(villagerEntity, villagerType, Direction.EAST);
+                    if (pos == null) {
+                        pos = this.getOperatePos(villagerEntity, villagerType, Direction.SOUTH);
+                    }
+                    if (pos == null) {
+                        pos = this.getOperatePos(villagerEntity, villagerType, Direction.WEST);
+                    }
+                    if (pos == null) {
+                        pos = this.getOperatePos(villagerEntity, villagerType, Direction.NORTH);
+                    }
+                    if (pos != null) {
+                        villagerList.add(new VillagerEntityWarp(villagerType, villagerEntity.getUuid(), pos));
+                    }
+                }
             }
-            if (pos == null) {
-                pos = this.getOperatePos(villager, currentType, Direction.WEST);
-            }
-            if (pos == null) {
-                pos = this.getOperatePos(villager, currentType, Direction.NORTH);
-            }
-            if (pos == null) continue;
-            villagerList.add(new VillagerEntityWarp(currentType, villager.getUuid(), pos));
         }
+
         return villagerList;
     }
 
-    private BlockPos getOperatePos(VillagerEntity villager, VillagerType currentType, Direction direction) {
-        BlockPos blockPos = villager.getBlockPos().offset(direction);
-        BlockState blockState = this.mc.world.getBlockState(blockPos);
-        if (blockState.getBlock().asItem() == currentType.getItem()) {
-            BlockPos pos = blockPos.offset(direction);
-            BlockPos checkPos = pos.add(0, 1, 0);
+    private BlockPos getOperatePos(VillagerEntity villagerEntity, VillagerType villagerType, Direction direction) {
+        BlockPos workPos = villagerEntity.getBlockPos().offset(direction);
+        BlockState blockState = this.mc.world.getBlockState(workPos);
+        if (blockState.getBlock().asItem() == villagerType.getItem()) {
+            BlockPos operatePos = workPos.offset(direction);
+            BlockPos checkPos = operatePos.add(0, 1, 0);
             if (this.mc.world.getBlockState(checkPos).isAir()) {
-                return pos;
+                return operatePos;
             }
         }
+
         return null;
     }
 
-    private void printLog(String string, Object object) {
+    private void printLog(String text, Object value) {
         if (this.debug.get()) {
-            log.info(string, object);
+            log.info(text, value);
         }
     }
 
-    private void printLog(String string, Object ... objectArray) {
+    private void printLog(String text, Object... values) {
         if (this.debug.get()) {
-            log.info(string, objectArray);
+            log.info(text, values);
         }
     }
 }

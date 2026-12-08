@@ -1,6 +1,3 @@
-/*
- * Decompiled with CFR 0.152.
- */
 package com.xiaohe66.mc.meteor.lotus.modules.step;
 
 public class Step {
@@ -14,4 +11,3 @@ public class Step {
         return this.name;
     }
 }
-

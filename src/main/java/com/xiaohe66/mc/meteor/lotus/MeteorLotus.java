@@ -1,19 +1,3 @@
-/*
- * Decompiled with CFR 0.152.
- * 
- * Could not load the following classes:
- *  meteordevelopment.meteorclient.MeteorClient
- *  meteordevelopment.meteorclient.addons.MeteorAddon
- *  meteordevelopment.meteorclient.events.game.GameJoinedEvent
- *  meteordevelopment.meteorclient.events.game.GameLeftEvent
- *  meteordevelopment.meteorclient.systems.modules.Category
- *  meteordevelopment.meteorclient.systems.modules.Module
- *  meteordevelopment.meteorclient.systems.modules.Modules
- *  meteordevelopment.meteorclient.utils.player.ChatUtils
- *  meteordevelopment.orbit.EventHandler
- *  org.slf4j.Logger
- *  org.slf4j.LoggerFactory
- */
 package com.xiaohe66.mc.meteor.lotus;
 
 import com.xiaohe66.mc.meteor.lotus.modules.ActivatedSpawnerDetector;
@@ -27,22 +11,20 @@ import com.xiaohe66.mc.meteor.lotus.modules.EntityList;
 import com.xiaohe66.mc.meteor.lotus.modules.GatherOrder;
 import com.xiaohe66.mc.meteor.lotus.modules.I18nModule;
 import com.xiaohe66.mc.meteor.lotus.modules.ItemClearUp;
-import com.xiaohe66.mc.meteor.lotus.modules.i18n.I18nManager;
-import com.xiaohe66.mc.meteor.lotus.util.Const;
-import com.xiaohe66.mc.meteor.lotus.util.LotusUtils;
-import com.xiaohe66.mc.meteor.lotus.util.ModsCheck;
 import com.xiaohe66.mc.meteor.lotus.modules.LotusHelper;
+import com.xiaohe66.mc.meteor.lotus.modules.LotusHelperMode;
 import com.xiaohe66.mc.meteor.lotus.modules.MosquitoCoilScan;
 import com.xiaohe66.mc.meteor.lotus.modules.PreviewTool;
 import com.xiaohe66.mc.meteor.lotus.modules.RaidHelper;
 import com.xiaohe66.mc.meteor.lotus.modules.RedstoneAssist;
 import com.xiaohe66.mc.meteor.lotus.modules.StorageEspPlus;
-import meteordevelopment.meteorclient.events.world.TickEvent;
+import com.xiaohe66.mc.meteor.lotus.util.Const;
+import com.xiaohe66.mc.meteor.lotus.util.LotusUtils;
+import com.xiaohe66.mc.meteor.lotus.util.ModsCheck;
 import meteordevelopment.meteorclient.MeteorClient;
 import meteordevelopment.meteorclient.addons.MeteorAddon;
 import meteordevelopment.meteorclient.events.game.GameJoinedEvent;
 import meteordevelopment.meteorclient.events.game.GameLeftEvent;
-import meteordevelopment.meteorclient.systems.modules.Category;
 import meteordevelopment.meteorclient.systems.modules.Modules;
 import meteordevelopment.meteorclient.utils.player.ChatUtils;
 import meteordevelopment.orbit.EventHandler;
@@ -75,36 +57,43 @@ public class MeteorLotus extends MeteorAddon {
         if (ModsCheck.hasBaritone()) {
             BaritoneModules.add(modules);
         }
+
         if (ModsCheck.hasLitematica()) {
             SchematicModules.add(modules);
         }
+
         if (ModsCheck.hasBaritone() && ModsCheck.hasLitematica()) {
             BaritoneSchematicModules.add(modules);
         }
+
         MeteorClient.EVENT_BUS.subscribe(this);
-        MeteorClient.EVENT_BUS.subscribe(new DelayedI18nRefreshTask(this));
+        MeteorClient.EVENT_BUS.subscribe(new MeteorLotusInitTickListener(this));
     }
 
     @EventHandler
     private void onGameJoinedEvent(GameJoinedEvent event) {
-        ChatUtils.warning("已加载【免费】彗星插件Lotus, xiaohe66出品", (Object[])new Object[0]);
+        ChatUtils.warning("已加载【免费】彗星插件Lotus, xiaohe66出品");
         if (!ModsCheck.hasBaritone()) {
-            ChatUtils.warning("缺少男中音", (Object[])new Object[0]);
+            ChatUtils.warning("缺少男中音");
         }
+
         Modules modules = Modules.get();
-        GatherOrder gatherOrder = (GatherOrder)modules.get(GatherOrder.class);
+        GatherOrder gatherOrder = modules.get(GatherOrder.class);
         if (gatherOrder != null && gatherOrder.isPermanentlyDisabled() && !gatherOrder.isActive()) {
             gatherOrder.toggle();
         }
-        MosquitoCoilScan mosquitoCoilScan = (MosquitoCoilScan)modules.get(MosquitoCoilScan.class);
+
+        MosquitoCoilScan mosquitoCoilScan = modules.get(MosquitoCoilScan.class);
         if (mosquitoCoilScan != null) {
-            mosquitoCoilScan.start();
+            mosquitoCoilScan.resumeSession();
         }
-        LotusHelper lotusHelper = (LotusHelper)modules.get(LotusHelper.class);
+
+        LotusHelper lotusHelper = modules.get(LotusHelper.class);
         if (lotusHelper != null) {
-            LotusUtils.setServerId(lotusHelper.serverIdMode.get() == LotusHelper.ServerIdMode.ADDRESS);
+            LotusUtils.setServerId(lotusHelper.serverIdMode.get() == LotusHelperMode.ADDRESS);
         }
-        PreviewTool previewTool = (PreviewTool)modules.get(PreviewTool.class);
+
+        PreviewTool previewTool = modules.get(PreviewTool.class);
         if (previewTool != null) {
             previewTool.refresh();
         }
@@ -112,33 +101,18 @@ public class MeteorLotus extends MeteorAddon {
 
     @EventHandler
     private void onGameLeftEvent(GameLeftEvent event) {
-        MosquitoCoilScan mosquitoCoilScan = (MosquitoCoilScan)Modules.get().get(MosquitoCoilScan.class);
+        Modules modules = Modules.get();
+        MosquitoCoilScan mosquitoCoilScan = modules.get(MosquitoCoilScan.class);
         if (mosquitoCoilScan != null) {
-            mosquitoCoilScan.stop();
+            mosquitoCoilScan.suspendSession();
         }
     }
 
     public void onRegisterCategories() {
-        Modules.registerCategory((Category)Const.CATEGORY);
+        Modules.registerCategory(Const.CATEGORY);
     }
 
     public String getPackage() {
         return "com.xiaohe66.mc.meteor.lotus";
     }
-
-    private class DelayedI18nRefreshTask {
-        private int tickCount = 0;
-
-        DelayedI18nRefreshTask(MeteorLotus meteorLotus) {
-        }
-
-        @EventHandler
-        private void onTick(TickEvent.Post event) {
-            if (++this.tickCount >= 200) {
-                I18nManager.INSTANCE.exportOriginFile();
-                MeteorClient.EVENT_BUS.unsubscribe(this);
-            }
-        }
-    }
 }
-

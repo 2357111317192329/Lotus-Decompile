@@ -1,8 +1,3 @@
-/*
- * Port of Lotus 19.5 aQ (kit icon renderer, decompiled bytecode-accurate).
- * Renders a small icon of the dominant item of every shulker box slot, with
- * a vertical fill bar showing how full the box is.
- */
 package com.xiaohe66.mc.meteor.lotus.modules;
 
 import com.xiaohe66.mc.meteor.lotus.util.HeItemUtils;
@@ -28,7 +23,6 @@ public class KitIconRenderer {
         this.offsetY = offsetY;
     }
 
-    /** Renders the icons over the hotbar when no container screen is open. */
     public void render(DrawContext drawContext) {
         int scaledWidth = MeteorClient.mc.getWindow().getScaledWidth();
         int scaledHeight = MeteorClient.mc.getWindow().getScaledHeight();
@@ -36,15 +30,16 @@ public class KitIconRenderer {
         int hotbarHeight = 22;
         int x = (scaledWidth - hotbarWidth) / 2 + 3;
         int y = scaledHeight - hotbarHeight + 3;
+
         for (int i = 0; i < 9; i++) {
             ItemStack stack = MeteorClient.mc.player.getInventory().getStack(i);
             if (stack != null && HeItemUtils.isShulkerBox(stack.getItem())) {
-                this.drawIcon(drawContext, stack, x + i * 20, y);
+                int itemX = x + i * 20;
+                this.drawIcon(drawContext, stack, itemX, y);
             }
         }
     }
 
-    /** Renders the icons over every (shulker box) slot of an open container screen. */
     public void render(DrawContext drawContext, List<Slot> slots) {
         for (Slot slot : slots) {
             ItemStack stack = slot.getStack();
@@ -61,21 +56,21 @@ public class KitIconRenderer {
             float scale = this.iconScale.get().floatValue();
             Matrix3x2fStack matrices = drawContext.getMatrices();
             matrices.pushMatrix();
-            matrices.translate((float)(x + this.offsetX.get()), (float)(y + this.offsetY.get()));
+            matrices.translate(x + this.offsetX.get(), y + this.offsetY.get());
             matrices.scale(scale, scale);
-            drawContext.drawItemWithoutEntity(maxItem, 0, 0);
+            drawContext.drawItem(maxItem, 0, 0);
             matrices.popMatrix();
             matrices.pushMatrix();
             matrices.translate(-2.0F, 0.0F);
             int barTop = 2;
             int barHeight = 12;
-            int fillHeight = (int)((double)maxItem.getCount() * (double)1.0F / (double)maxItem.getMaxCount() / (double)27.0F * (double)barHeight);
+            int fillHeight = (int)(maxItem.getCount() * 1.0 / maxItem.getMaxCount() / 27.0 * barHeight);
             int barX1 = x + 16;
             int barX2 = x + 17;
             int barY1 = y + barTop;
             int barY2 = barY1 + barHeight;
             if (fillHeight == barHeight) {
-                drawContext.fill(barX1, barY1, barX2, barY2, (new Color(255, 0, 0)).getRGB());
+                drawContext.fill(barX1, barY1, barX2, barY2, new Color(255, 0, 0).getRGB());
             } else {
                 int countY = barY2 - fillHeight;
                 drawContext.fill(barX1, barY1, barX2, countY, -1);

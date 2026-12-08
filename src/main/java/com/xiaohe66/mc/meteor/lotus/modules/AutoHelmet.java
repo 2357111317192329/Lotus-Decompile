@@ -1,43 +1,12 @@
-/*
- * Decompiled with CFR 0.152.
- * 
- * Could not load the following classes:
- *  it.unimi.dsi.fastutil.objects.Object2IntMap
- *  it.unimi.dsi.fastutil.objects.Object2IntOpenHashMap
- *  meteordevelopment.meteorclient.events.world.TickEvent$Pre
- *  meteordevelopment.meteorclient.settings.BoolSetting$Builder
- *  meteordevelopment.meteorclient.settings.EnchantmentListSetting$Builder
- *  meteordevelopment.meteorclient.settings.IntSetting$Builder
- *  meteordevelopment.meteorclient.settings.Setting
- *  meteordevelopment.meteorclient.settings.SettingGroup
- *  meteordevelopment.meteorclient.utils.Utils
- *  meteordevelopment.meteorclient.utils.player.InvUtils
- *  meteordevelopment.orbit.EventHandler
- *  net.minecraft.entity.Entity
- *  net.minecraft.entity.EquipmentSlot
- *  net.minecraft.entity.player.PlayerEntity
- *  net.minecraft.item.Item
- *  net.minecraft.item.ItemStack
- *  net.minecraft.item.Items
- *  net.minecraft.enchantment.Enchantment
- *  net.minecraft.enchantment.Enchantments
- *  net.minecraft.entity.mob.PiglinEntity
- *  net.minecraft.registry.RegistryKey
- *  net.minecraft.registry.entry.RegistryEntry
- */
 package com.xiaohe66.mc.meteor.lotus.modules;
-
-import com.xiaohe66.mc.meteor.lotus.modules.BaseModule;
 
 import it.unimi.dsi.fastutil.objects.Object2IntMap;
 import it.unimi.dsi.fastutil.objects.Object2IntOpenHashMap;
-import java.util.Set;
 import meteordevelopment.meteorclient.events.world.TickEvent;
 import meteordevelopment.meteorclient.settings.BoolSetting;
 import meteordevelopment.meteorclient.settings.EnchantmentListSetting;
 import meteordevelopment.meteorclient.settings.IntSetting;
 import meteordevelopment.meteorclient.settings.Setting;
-import meteordevelopment.meteorclient.settings.SettingGroup;
 import meteordevelopment.meteorclient.utils.Utils;
 import meteordevelopment.meteorclient.utils.player.InvUtils;
 import meteordevelopment.orbit.EventHandler;
@@ -53,41 +22,23 @@ import net.minecraft.item.Items;
 import net.minecraft.registry.RegistryKey;
 import net.minecraft.registry.entry.RegistryEntry;
 
-public class AutoHelmet
-extends BaseModule {
-    private final Setting<Integer> distance = sgGeneral.add(new IntSetting.Builder()
-        .name("检测距离")
-        .description("检测猪灵的距离。")
-        .defaultValue(10)
-        .min(1)
-        .sliderMax(40)
-        .build());
-    private final Setting<Integer> minTime = sgGeneral.add(new IntSetting.Builder()
-        .name("检测时间-tick")
-        .description("检测持续多少时间后开始切换头盔")
-        .defaultValue(5)
-        .min(1)
-        .sliderMax(64)
-        .build());
-    private final Setting<Boolean> ignoreEmpty = sgGeneral.add(new BoolSetting.Builder()
-        .name("忽略空")
-        .description("没有穿戴头盔时, 不做切换")
-        .defaultValue(true)
-        .build());
-    private final Setting<Set<RegistryKey<Enchantment>>> avoidedEnchantments = sgGeneral.add(new EnchantmentListSetting.Builder()
-        .name("避免的附魔")
-        .description("应该避免的附魔.")
-        .defaultValue(new RegistryKey[]{Enchantments.BINDING_CURSE, Enchantments.FROST_WALKER})
-        .build());
+import java.util.Set;
+
+public class AutoHelmet extends BaseModule {
+    private final Setting<Integer> distance = sgGeneral.add(new IntSetting.Builder().name("检测距离").description("检测猪灵的距离。").defaultValue(10).min(1).sliderMax(40).build());
+    private final Setting<Integer> minTime = sgGeneral.add(new IntSetting.Builder().name("检测时间-tick").description("检测持续多少时间后开始切换头盔").defaultValue(5).min(1).sliderMax(64).build());
+    private final Setting<Boolean> ignoreEmpty = sgGeneral.add(new BoolSetting.Builder().name("忽略空").description("没有穿戴头盔时, 不做切换").defaultValue(true).build());
+    private final Setting<Set<RegistryKey<Enchantment>>> avoidedEnchantments = sgGeneral.add(new EnchantmentListSetting.Builder().name("避免的附魔").description("应该避免的附魔.").defaultValue(Enchantments.BINDING_CURSE, Enchantments.FROST_WALKER).build());
     private final Object2IntMap<RegistryEntry<Enchantment>> enchantments;
     private long lastPiglinTime;
     private boolean timing;
 
     public AutoHelmet() {
         super("L自动头盔", "附近有猪灵时自动换上金头盔", 20);
-        this.enchantments = new Object2IntOpenHashMap();
+        this.enchantments = new Object2IntOpenHashMap<>();
     }
 
+    @Override
     public void onActivate() {
         this.timing = false;
     }
@@ -100,15 +51,15 @@ extends BaseModule {
         if (!this.checkAndDecrement()) {
             return;
         }
-        ItemStack currentItemStack = this.mc.player.getEquippedStack(EquipmentSlot.HEAD);
-        Utils.getEnchantments(currentItemStack, this.enchantments);
-        if (this.enchantments.containsKey((Object)Enchantments.BINDING_CURSE)) {
+        ItemStack headStack = this.mc.player.getEquippedStack(EquipmentSlot.HEAD);
+        Utils.getEnchantments(headStack, this.enchantments);
+        if (this.enchantments.containsKey(Enchantments.BINDING_CURSE)) {
             return;
         }
         boolean needGold = this.needGold();
-        Item currentItem = currentItemStack.getItem();
+        Item headItem = headStack.getItem();
         if (needGold) {
-            if (currentItem == Items.GOLDEN_HELMET) {
+            if (headItem == Items.GOLDEN_HELMET) {
                 return;
             }
             if (!this.timing) {
@@ -116,12 +67,12 @@ extends BaseModule {
                 this.lastPiglinTime = this.mcTime();
                 return;
             }
-            ItemStack nextStack = this.nextPlayerStack((ItemStack itemStack) -> itemStack.getItem() == Items.GOLDEN_HELMET && !this.hasAvoidedEnchantment());
-            if (nextStack.isEmpty()) {
-                nextStack = this.nextPlayerStack((ItemStack itemStack) -> (itemStack.getItem() == Items.DIAMOND_HELMET || itemStack.getItem() == Items.NETHERITE_HELMET) && !this.hasAvoidedEnchantment());
+            ItemStack targetStack = this.findPlayerStack(stack -> stack.getItem() == Items.GOLDEN_HELMET && !this.hasAvoidedEnchantment());
+            if (targetStack.isEmpty()) {
+                targetStack = this.findPlayerStack(stack -> (stack.getItem() == Items.DIAMOND_HELMET || stack.getItem() == Items.NETHERITE_HELMET) && !this.hasAvoidedEnchantment());
             }
-            if (!nextStack.isEmpty() && currentItem != nextStack.getItem() && this.lastPiglinTime + (long)this.minTime.get() < this.mcTime()) {
-                if (this.ignoreEmpty.get() && currentItem == Items.AIR) {
+            if (!targetStack.isEmpty() && headItem != targetStack.getItem() && this.lastPiglinTime + this.minTime.get() < this.mcTime()) {
+                if (this.ignoreEmpty.get() && headItem == Items.AIR) {
                     return;
                 }
                 this.swap(this.getCurPlayerSlot(), 3);
@@ -129,12 +80,12 @@ extends BaseModule {
             }
         } else {
             this.timing = false;
-            if (currentItem == Items.DIAMOND_HELMET || currentItem == Items.NETHERITE_HELMET) {
+            if (headItem == Items.DIAMOND_HELMET || headItem == Items.NETHERITE_HELMET) {
                 return;
             }
-            ItemStack nextStack = this.nextPlayerStack((ItemStack itemStack) -> (itemStack.getItem() == Items.DIAMOND_HELMET || itemStack.getItem() == Items.NETHERITE_HELMET) && !this.hasAvoidedEnchantment());
-            if (!nextStack.isEmpty() && currentItem != nextStack.getItem()) {
-                if (this.ignoreEmpty.get() && currentItem == Items.AIR) {
+            ItemStack targetStack = this.findPlayerStack(stack -> (stack.getItem() == Items.DIAMOND_HELMET || stack.getItem() == Items.NETHERITE_HELMET) && !this.hasAvoidedEnchantment());
+            if (!targetStack.isEmpty() && headItem != targetStack.getItem()) {
+                if (this.ignoreEmpty.get() && headItem == Items.AIR) {
                     return;
                 }
                 this.swap(this.getCurPlayerSlot(), 3);
@@ -146,32 +97,35 @@ extends BaseModule {
     private boolean needGold() {
         boolean hasPiglin = false;
         for (Entity entity : this.mc.world.getEntities()) {
-            if (entity == this.mc.player) continue;
-            if (entity instanceof PlayerEntity) {
-                if (!AutoHelmet.isWithinDistance(entity, (Entity)this.mc.player, this.distance.get())) continue;
-                return false;
+            if (entity == this.mc.player) {
+                continue;
             }
-            if (!(entity instanceof PiglinEntity) || !AutoHelmet.isWithinDistance(entity, (Entity)this.mc.player, this.distance.get())) continue;
-            hasPiglin = true;
+            if (entity instanceof PlayerEntity) {
+                if (isWithinDistance(entity, this.mc.player, this.distance.get())) {
+                    return false;
+                }
+            } else if (entity instanceof PiglinEntity && isWithinDistance(entity, this.mc.player, this.distance.get())) {
+                hasPiglin = true;
+            }
         }
         return hasPiglin;
     }
 
-    public static boolean isWithinDistance(Entity a, Entity b, double distance) {
-        return a.squaredDistanceTo(b) <= distance * distance;
+    public static boolean isWithinDistance(Entity entity, Entity other, double distance) {
+        return entity.squaredDistanceTo(other) <= distance * distance;
     }
 
     private boolean hasAvoidedEnchantment() {
-        for (RegistryEntry enchantment : this.enchantments.keySet()) {
-            if (!enchantment.matches(this.avoidedEnchantments.get()::contains)) continue;
-            return true;
+        for (RegistryEntry<Enchantment> enchantment : this.enchantments.keySet()) {
+            if (enchantment.matches(this.avoidedEnchantments.get()::contains)) {
+                return true;
+            }
         }
         return false;
     }
 
     private void swap(int from, int armorSlotId) {
         InvUtils.move().from(from).toArmor(armorSlotId);
-        this.info("切换盔甲", new Object[0]);
+        this.info("切换盔甲");
     }
 }
-

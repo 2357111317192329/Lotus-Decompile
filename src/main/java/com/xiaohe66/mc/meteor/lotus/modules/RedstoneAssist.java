@@ -1,52 +1,7 @@
-/*
- * Decompiled with CFR 0.152.
- * 
- * Could not load the following classes:
- *  meteordevelopment.meteorclient.events.render.Render3DEvent
- *  meteordevelopment.meteorclient.events.world.TickEvent$Pre
- *  meteordevelopment.meteorclient.gui.GuiTheme
- *  meteordevelopment.meteorclient.gui.renderer.GuiRenderer
- *  meteordevelopment.meteorclient.gui.widgets.WWidget
- *  meteordevelopment.meteorclient.gui.widgets.containers.WSection
- *  meteordevelopment.meteorclient.gui.widgets.containers.WTable
- *  meteordevelopment.meteorclient.gui.widgets.containers.WVerticalList
- *  meteordevelopment.meteorclient.gui.widgets.pressable.WButton
- *  meteordevelopment.meteorclient.gui.widgets.pressable.WCheckbox
- *  meteordevelopment.meteorclient.gui.widgets.pressable.WMinus
- *  meteordevelopment.meteorclient.renderer.Renderer3D
- *  meteordevelopment.meteorclient.settings.BoolSetting
- *  meteordevelopment.meteorclient.settings.BoolSetting$Builder
- *  meteordevelopment.meteorclient.settings.ColorSetting$Builder
- *  meteordevelopment.meteorclient.settings.DoubleSetting$Builder
- *  meteordevelopment.meteorclient.settings.IntSetting$Builder
- *  meteordevelopment.meteorclient.settings.Setting
- *  meteordevelopment.meteorclient.settings.SettingGroup
- *  meteordevelopment.meteorclient.systems.modules.Module
- *  meteordevelopment.meteorclient.systems.modules.Modules
- *  meteordevelopment.meteorclient.systems.modules.render.Freecam
- *  meteordevelopment.meteorclient.utils.misc.Pool
- *  meteordevelopment.meteorclient.utils.render.color.Color
- *  meteordevelopment.meteorclient.utils.render.color.SettingColor
- *  meteordevelopment.meteorclient.utils.world.BlockUtils
- *  meteordevelopment.meteorclient.utils.world.BlockUtils$MobSpawn
- *  meteordevelopment.orbit.EventHandler
- *  net.minecraft.world.BlockView
- *  net.minecraft.world.LightType
- *  net.minecraft.util.math.BlockPos
- *  net.minecraft.util.math.BlockPos$Mutable
- *  net.minecraft.util.math.Direction
- *  net.minecraft.util.math.Position
- *  net.minecraft.util.math.Vec3d
- *  net.minecraft.nbt.NbtCompound
- *  net.minecraft.block.SnowBlock
- *  net.minecraft.nbt.NbtList
- *  net.minecraft.nbt.NbtElement
- *  net.minecraft.block.BlockState
- *  net.minecraft.state.property.Property
- *  net.minecraft.client.gui.screen.Screen
- */
 package com.xiaohe66.mc.meteor.lotus.modules;
 
+import com.mojang.blaze3d.vertex.VertexFormatElement;
+import com.xiaohe66.mc.meteor.lotus.event.WorldEntityRenderEvent;
 import com.xiaohe66.mc.meteor.lotus.modules.redstone.Marker;
 import com.xiaohe66.mc.meteor.lotus.modules.redstone.SphereConfig;
 import com.xiaohe66.mc.meteor.lotus.modules.redstone.SphereEditScreen;
@@ -54,11 +9,13 @@ import com.xiaohe66.mc.meteor.lotus.util.Const;
 import com.xiaohe66.mc.meteor.lotus.util.HeBlockUtils;
 import com.xiaohe66.mc.meteor.lotus.util.HePosUtils;
 
+import it.unimi.dsi.fastutil.longs.LongArrayList;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import meteordevelopment.meteorclient.events.render.Render3DEvent;
+import meteordevelopment.meteorclient.events.world.BlockUpdateEvent;
 import meteordevelopment.meteorclient.events.world.TickEvent;
 import meteordevelopment.meteorclient.gui.GuiTheme;
 import meteordevelopment.meteorclient.gui.renderer.GuiRenderer;
@@ -83,465 +40,490 @@ import meteordevelopment.meteorclient.utils.misc.Pool;
 import meteordevelopment.meteorclient.utils.render.color.Color;
 import meteordevelopment.meteorclient.utils.render.color.SettingColor;
 import meteordevelopment.meteorclient.utils.world.BlockUtils;
+import meteordevelopment.meteorclient.utils.world.BlockUtils.MobSpawn;
 import meteordevelopment.orbit.EventHandler;
 import net.minecraft.block.BlockState;
+import net.minecraft.block.Blocks;
 import net.minecraft.block.SnowBlock;
+import net.minecraft.client.render.RenderLayer;
+import net.minecraft.client.render.RenderLayers;
+import net.minecraft.client.render.VertexConsumer;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.nbt.NbtElement;
 import net.minecraft.nbt.NbtList;
-import net.minecraft.state.property.Property;
+import net.minecraft.util.Identifier;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Direction;
+import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.math.Vec3d;
-import net.minecraft.world.BlockView;
 import net.minecraft.world.LightType;
+import net.minecraft.world.chunk.ChunkSection;
+import net.minecraft.world.chunk.WorldChunk;
 
 public class RedstoneAssist extends Module {
-    private final SettingGroup sgGeneral = settings.getDefaultGroup();
-    private final SettingGroup lightOverlayGroup = settings.createGroup("亮度显示");
-    private final BoolSetting lightOverlay = lightOverlayGroup.add(new BoolSetting.Builder()
-        .name("亮度显示")
-        .description("渲染亮度数值")
-        .defaultValue(true)
-        .onChanged(this::onLightOverlayChanged)
-        .build());
-    private final Setting<Integer> horizontalRange = lightOverlayGroup.add(new IntSetting.Builder()
-        .name("水平范围")
-        .description("水平扫描范围（格）")
-        .defaultValue(32)
-        .min(1)
-        .sliderMax(64)
-        .build());
-    private final Setting<Integer> verticalRange = lightOverlayGroup.add(new IntSetting.Builder()
-        .name("垂直范围")
-        .description("垂直扫描范围（格）")
-        .defaultValue(24)
-        .min(1)
-        .sliderMax(64)
-        .build());
-    private final Setting<Boolean> seeThroughBlocks = lightOverlayGroup.add(new BoolSetting.Builder()
-        .name("透视显示")
-        .description("允许透过方块看到显示")
-        .defaultValue(false)
-        .build());
-    private final Setting<Integer> spawnThreshold = lightOverlayGroup.add(new IntSetting.Builder()
-        .name("刷怪阈值")
-        .description("低于此亮度可能刷怪（原版1.21为0, 旧版为7, 下界猪人为11）")
-        .defaultValue(0)
-        .min(0)
-        .sliderMax(15)
-        .build());
-    private final Setting<Boolean> showBox = lightOverlayGroup.add(new BoolSetting.Builder()
-        .name("显示方框")
-        .description("危险区域显示方框")
-        .defaultValue(true)
-        .build());
-    private final Setting<Boolean> showNumber = lightOverlayGroup.add(new BoolSetting.Builder()
-        .name("显示数字")
-        .description("显示亮度数值")
-        .defaultValue(true)
-        .build());
-    private final Setting<Double> numberScale = lightOverlayGroup.add(new DoubleSetting.Builder()
-        .name("数字大小")
-        .description("数字显示大小")
-        .defaultValue(0.1)
-        .min(0.01)
-        .sliderMax(0.2)
-        .decimalPlaces(2)
-        .build());
-    private final Setting<SettingColor> spawnColor = lightOverlayGroup.add(new ColorSetting.Builder()
-        .name("刷怪颜色")
-        .description("可能刷怪时的显示颜色")
-        .defaultValue(new SettingColor(200, 0, 0))
-        .build());
-    private final Setting<SettingColor> safeColor = lightOverlayGroup.add(new ColorSetting.Builder()
-        .name("安全颜色")
-        .description("亮度安全时的显示颜色")
-        .defaultValue(new SettingColor(0, 200, 0))
-        .build());
-    private final Setting<Boolean> includeSmallMobs = lightOverlayGroup.add(new BoolSetting.Builder()
-        .name("含矮小生物")
-        .description("对仅有1格净空的位置(蜘蛛/洞穴蜘蛛/蠹虫/末影螨)也显示为可刷怪")
-        .defaultValue(false)
-        .build());
-    private final List<SphereConfig> sphereConfigs;
-    private final Map<SphereConfig, List<BlockPos>> spawnableBlocksMap;
-    private final Map<SphereConfig, Integer> scanCooldownMap;
-    private final Pool<Marker> markerPool;
-    private final List<Marker> markers;
-    private static final boolean[][] DIGIT_SEGMENTS = new boolean[][]{{true, true, true, false, true, true, true}, {false, false, true, false, false, true, false}, {true, false, true, true, true, false, true}, {true, false, true, true, false, true, true}, {false, true, true, true, false, true, false}, {true, true, false, true, false, true, true}, {true, true, false, true, true, true, true}, {true, false, true, false, false, true, false}, {true, true, true, true, true, true, true}, {true, true, true, true, false, true, true}};
-    private static final double[][][] SEGMENT_LINES = new double[10][7][4];
-    private final double[] cornersCache;
+    private static final Identifier LIGHT_LEVEL_TEXTURE = Identifier.of("lotus", "textures/misc/light_level_numbers.png");
+    private static final float[] CORNER_X = new float[]{-1.0F, -1.0F, 1.0F, 1.0F};
+    private static final float[] CORNER_Z = new float[]{1.0F, -1.0F, -1.0F, 1.0F};
+    private static final float[] CORNER_U = new float[]{0.0F, 0.0F, 0.25F, 0.25F};
+    private static final float[] CORNER_V = new float[]{0.0F, 0.25F, 0.25F, 0.0F};
+    private final SettingGroup sgGeneral = this.settings.getDefaultGroup();
+    private final SettingGroup lightOverlayGroup = this.settings.createGroup("亮度显示");
+    private final BoolSetting lightOverlay = (BoolSetting)this.lightOverlayGroup
+        .add(new BoolSetting.Builder().name("亮度显示").description("渲染亮度数值").defaultValue(true).onChanged(this::onLightOverlayChanged).build());
+    private final Setting<Integer> horizontalRange = this.lightOverlayGroup
+        .add(
+            new IntSetting.Builder()
+                .name("水平范围")
+                .description("水平扫描半径（格）")
+                .defaultValue(32)
+                .min(1)
+                .sliderMax(64)
+                .onChanged(value -> this.rescanPending = true)
+                .build()
+        );
+    private final Setting<Integer> verticalRange = this.lightOverlayGroup
+        .add(
+            new IntSetting.Builder()
+                .name("垂直范围")
+                .description("垂直扫描半径（格）")
+                .defaultValue(24)
+                .min(1)
+                .sliderMax(64)
+                .onChanged(value -> this.rescanPending = true)
+                .build()
+        );
+    private final Setting<Integer> rescanDistance = this.lightOverlayGroup
+        .add(
+            new IntSetting.Builder()
+                .name("重扫距离")
+                .description("移动超过该格数才重扫亮度（水平/垂直任一方向）")
+                .defaultValue(4)
+                .min(1)
+                .sliderMax(16)
+                .build()
+        );
+    private final Setting<Integer> fallbackRescanInterval = this.lightOverlayGroup
+        .add(
+            new IntSetting.Builder()
+                .name("兜底重扫间隔")
+                .description("即使没移动，也至少间隔这么多 tick 重扫一次（20 tick = 1 秒）")
+                .defaultValue(20)
+                .min(1)
+                .sliderMax(200)
+                .build()
+        );
+    private final Setting<Boolean> rescanOnBlockChange = this.lightOverlayGroup
+        .add(new BoolSetting.Builder().name("方块变化重扫").description("扫描范围内方块发生变化时立即重扫（站着挖/放方块也能刷新）").defaultValue(true).build());
+    private final Setting<Boolean> seeThroughBlocks = this.lightOverlayGroup
+        .add(new BoolSetting.Builder().name("透视显示").description("允许透过方块看到显示").defaultValue(false).build());
+    private final Setting<Integer> spawnThreshold = this.lightOverlayGroup
+        .add(
+            new IntSetting.Builder()
+                .name("刷怪阈值")
+                .description("低于此亮度可能刷怪（原版1.21为0, 旧版为7, 下界猪人为11）")
+                .defaultValue(0)
+                .min(0)
+                .sliderMax(15)
+                .onChanged(value -> this.rescanPending = true)
+                .build()
+        );
+    private final Setting<Boolean> showBox = this.lightOverlayGroup
+        .add(new BoolSetting.Builder().name("显示方框").description("危险区域显示方框").defaultValue(true).build());
+    private final Setting<Boolean> showNumber = this.lightOverlayGroup
+        .add(new BoolSetting.Builder().name("显示数字").description("显示亮度数值").defaultValue(true).build());
+    private final Setting<Double> numberScale = this.lightOverlayGroup
+        .add(
+            new DoubleSetting.Builder()
+                .name("数字大小")
+                .description("数字显示大小")
+                .defaultValue(0.1)
+                .min(0.01)
+                .sliderMax(0.2)
+                .decimalPlaces(2)
+                .build()
+        );
+    private final Setting<SettingColor> spawnColor = this.lightOverlayGroup
+        .add(
+            new ColorSetting.Builder()
+                .name("刷怪颜色")
+                .description("可能刷怪时的显示颜色")
+                .defaultValue(new SettingColor(200, 0, 0))
+                .build()
+        );
+    private final Setting<SettingColor> safeColor = this.lightOverlayGroup
+        .add(
+            new ColorSetting.Builder()
+                .name("安全颜色")
+                .description("亮度安全时的显示颜色")
+                .defaultValue(new SettingColor(0, 200, 0))
+                .build()
+        );
+    private final Setting<Boolean> includeSmallMobs = this.lightOverlayGroup
+        .add(
+            new BoolSetting.Builder().name("含矮小生物").description("对仅有1格净空的位置(蜘蛛/洞穴蜘蛛/蠹虫/末影螨)也显示为可刷怪").defaultValue(false)
+                .onChanged(value -> this.rescanPending = true)
+                .build()
+        );
+    private final List<SphereConfig> sphereConfigs = new ArrayList<>();
+    private final Map<SphereConfig, LongArrayList> spawnableBlocksMap = new HashMap<>();
+    private final Map<SphereConfig, Integer> scanCooldownMap = new HashMap<>();
+    private final Pool<Marker> markerPool = new Pool<>(Marker::new);
+    private final List<Marker> markers = new ArrayList<>();
+    private final BlockPos.Mutable mutablePos = new BlockPos.Mutable();
+    private final BlockPos.Mutable mutableDownPos = new BlockPos.Mutable();
+    private BlockPos lastScanPos;
+    private Direction lastFacing;
+    private int tickCounter;
+    private int lastScanTick;
+    private boolean rescanPending = true;
 
     public RedstoneAssist() {
         super(Const.CATEGORY, "V生电辅助", "显示方块亮度等级和刷怪风险区域");
-        this.sphereConfigs = new ArrayList<SphereConfig>();
-        this.spawnableBlocksMap = new HashMap<SphereConfig, List<BlockPos>>();
-        this.scanCooldownMap = new HashMap<SphereConfig, Integer>();
-        this.markerPool = new Pool(Marker::new);
-        this.markers = new ArrayList<Marker>();
-        this.cornersCache = new double[8];
+    }
+
+    public void onActivate() {
+        this.rescanPending = true;
+        this.lastScanPos = null;
     }
 
     @EventHandler
     private void onTick(TickEvent.Pre event) {
-        if (this.lightOverlay.get()) {
-            this.markerPool.freeAll(this.markers);
-            this.markers.clear();
-            Vec3d cameraPos = HePosUtils.getCameraPos();
-            int cameraX = (int)Math.floor(cameraPos.x);
-            int cameraY = (int)Math.floor(cameraPos.y);
-            int cameraZ = (int)Math.floor(cameraPos.z);
-            int hRange = this.horizontalRange.get();
-            int vRange = this.verticalRange.get();
-            BlockPos.Mutable pos = new BlockPos.Mutable();
-            for (int x = cameraX - hRange; x <= cameraX + hRange; ++x) {
-                for (int z = cameraZ - hRange; z <= cameraZ + hRange; ++z) {
-                    for (int y = Math.max(this.mc.world.getBottomY(), cameraY - vRange); y <= cameraY + vRange && y <= this.mc.world.getHeight(); ++y) {
-                        BlockPos downPos;
-                        pos.set(x, y, z);
-                        BlockState blockState = this.mc.world.getBlockState(pos);
-                        if (!blockState.isAir() && HeBlockUtils.isRail(blockState)) continue;
-                        BlockUtils.MobSpawn mobSpawn = this.getMobSpawn(pos, blockState, this.spawnThreshold.get());
-                        if (mobSpawn == BlockUtils.MobSpawn.Always || mobSpawn == BlockUtils.MobSpawn.Potential) {
-                            if (!HeBlockUtils.isAboveClear(pos) && !this.includeSmallMobs.get()) continue;
-                            int lightLevel = this.getLightLevel(pos);
-                            this.markers.add(this.markerPool.get().set(pos, false, lightLevel));
-                            continue;
-                        }
-                        if (!HeBlockUtils.isReplaceable(blockState, pos) || !this.isValidSpawnBase(downPos = pos.down()) || !HeBlockUtils.isAboveClear(pos) && !this.includeSmallMobs.get()) continue;
-                        int lightLevel = this.getLightLevel(pos);
-                        this.markers.add(this.markerPool.get().set(pos, true, lightLevel));
-                    }
-                }
+        if (this.mc.world != null && this.mc.player != null) {
+            this.tickCounter++;
+            this.scanSpheres();
+            if (this.lightOverlay.get() && this.shouldRescan()) {
+                this.scanLightLevels();
+                this.lastScanPos = BlockPos.ofFloored(HePosUtils.getCameraPos());
+                this.lastFacing = this.getCameraFacing();
+                this.lastScanTick = this.tickCounter;
+                this.rescanPending = false;
             }
         }
-        this.scanSpheres();
     }
 
-    private void scanSpheres() {
-        for (SphereConfig config : this.sphereConfigs) {
-            if (!config.enabled.get() || !config.showSpawnableBlocks.get()) continue;
-            Integer cooldown = this.scanCooldownMap.getOrDefault(config, 0);
-            if (cooldown > 0) {
-                this.scanCooldownMap.put(config, cooldown - 1);
-                continue;
+    private boolean shouldRescan() {
+        if (!this.rescanPending && this.lastScanPos != null) {
+            if (this.tickCounter - this.lastScanTick >= this.fallbackRescanInterval.get()) {
+                return true;
+            } else {
+                Vec3d cameraPos = HePosUtils.getCameraPos();
+                int distance = this.rescanDistance.get();
+                return !(Math.abs(cameraPos.x - this.lastScanPos.getX()) > distance)
+                    && !(Math.abs(cameraPos.y - this.lastScanPos.getY()) > distance)
+                    && !(Math.abs(cameraPos.z - this.lastScanPos.getZ()) > distance)
+                    ? this.lastFacing != this.getCameraFacing()
+                    : true;
             }
-            this.scanCooldownMap.put(config, config.scanInterval.get());
-            BlockPos centerPos = config.center.get();
-            int radius = config.radius.get();
-            double centerX = (double)centerPos.getX() + 0.5;
-            double centerY = (double)centerPos.getY() + 0.5;
-            double centerZ = (double)centerPos.getZ() + 0.5;
-            double radiusSq = (double)radius * (double)radius;
-            ArrayList<BlockPos> spawnablePosList = new ArrayList<BlockPos>();
-            BlockPos.Mutable mutablePos = new BlockPos.Mutable();
-            int minX = centerPos.getX() - radius;
-            int maxX = centerPos.getX() + radius;
-            int minY = Math.max(this.mc.world.getBottomY(), centerPos.getY() - radius);
-            int maxY = Math.min(this.mc.world.getHeight(), centerPos.getY() + radius);
-            int minZ = centerPos.getZ() - radius;
-            int maxZ = centerPos.getZ() + radius;
-            for (int x = minX; x <= maxX; ++x) {
-                for (int z = minZ; z <= maxZ; ++z) {
-                    for (int y = minY; y <= maxY; ++y) {
-                        double dx = (double)x + 0.5 - centerX;
-                        double dy = (double)y + 0.5 - centerY;
-                        double dz = (double)z + 0.5 - centerZ;
-                        if (dx * dx + dy * dy + dz * dz > radiusSq) continue;
-                        mutablePos.set(x, y, z);
-                        BlockState state = this.mc.world.getBlockState(mutablePos);
-                        if (!this.isFullOpaqueCube(state, mutablePos)) continue;
-                        mutablePos.set(x, y + 1, z);
-                        BlockState aboveState = this.mc.world.getBlockState(mutablePos);
-                        if (!HeBlockUtils.isReplaceable(aboveState, mutablePos) || HeBlockUtils.isRail(aboveState) || !HeBlockUtils.isAboveClear(mutablePos) && !config.includeSmallMobs.get()) continue;
-                        spawnablePosList.add(new BlockPos(x, y, z));
-                    }
-                }
-            }
-            this.spawnableBlocksMap.put(config, spawnablePosList);
+        } else {
+            return true;
         }
     }
 
     @EventHandler
-    private void onRender(Render3DEvent render3DEvent) {
-        Renderer3D renderer3D = this.seeThroughBlocks.get() != false ? render3DEvent.renderer : render3DEvent.depthRenderer;
-        Direction facing = this.getCameraFacing();
-        for (Marker marker : this.markers) {
-            this.renderMarker(renderer3D, marker, facing);
-        }
-        for (SphereConfig config : this.sphereConfigs) {
-            if (!config.enabled.get()) continue;
-            this.renderSphereWireframe(renderer3D, config);
-            if (!config.showSpawnableBlocks.get()) continue;
-            Renderer3D sphereRenderer = config.seeThrough.get() != false ? render3DEvent.renderer : render3DEvent.depthRenderer;
-            this.renderSpawnableBlocks(sphereRenderer, config);
-        }
-    }
-
-    private void renderMarker(Renderer3D renderer3D, Marker marker, Direction facing) {
-        Color color = marker.safe ? this.safeColor.get() : this.spawnColor.get();
-        double renderY = marker.y + 0.01;
-        if (this.showBox.get() && !marker.safe) {
-            this.renderBox(renderer3D, marker, color, renderY);
-        }
-        if (this.showNumber.get()) {
-            this.renderNumber(renderer3D, marker, color, renderY, facing);
-        }
-    }
-
-    private void renderBox(Renderer3D renderer3D, Marker marker, Color color, double y) {
-        double inset = 0.05;
-        renderer3D.line(marker.x + inset, y, marker.z + inset, marker.x + 1.0 - inset, y, marker.z + inset, color);
-        renderer3D.line(marker.x + 1.0 - inset, y, marker.z + inset, marker.x + 1.0 - inset, y, marker.z + 1.0 - inset, color);
-        renderer3D.line(marker.x + 1.0 - inset, y, marker.z + 1.0 - inset, marker.x + inset, y, marker.z + 1.0 - inset, color);
-        renderer3D.line(marker.x + inset, y, marker.z + 1.0 - inset, marker.x + inset, y, marker.z + inset, color);
-    }
-
-    private void renderNumber(Renderer3D renderer3D, Marker marker, Color color, double y, Direction facing) {
-        double centerX = marker.x + 0.5;
-        double centerZ = marker.z + 0.5;
-        double scale = this.numberScale.get();
-        if (marker.lightLevel >= 0 && marker.lightLevel <= 9) {
-            this.calculateCorners(centerX, centerZ, scale, facing, this.cornersCache);
-            this.renderDigit7Segment(renderer3D, color, this.cornersCache, y, marker.lightLevel);
-        } else if (marker.lightLevel >= 10 && marker.lightLevel <= 15) {
-            double digitZ2;
-            double digitX1;
-            double digitZ1;
-            double digitX2;
-            double gap = 0.05;
-            double digitScale = scale * 0.9;
-            double digitOffset = digitScale + gap;
-            digitZ2 = switch (facing) {
-                case Direction.NORTH -> {
-                    digitX2 = centerX - digitOffset - 0.1;
-                    digitZ1 = centerZ;
-                    digitX1 = centerX + digitOffset - 0.1;
-                    yield centerZ;
-                }
-                case Direction.SOUTH -> {
-                    digitX2 = centerX - digitOffset + 0.1;
-                    digitZ1 = centerZ;
-                    digitX1 = centerX + digitOffset + 0.1;
-                    yield centerZ;
-                }
-                case Direction.WEST -> {
-                    digitX2 = centerX;
-                    digitZ1 = centerZ - digitOffset + 0.1;
-                    digitX1 = centerX;
-                    yield centerZ + digitOffset + 0.1;
-                }
-                case Direction.EAST -> {
-                    digitX2 = centerX;
-                    digitZ1 = centerZ - digitOffset - 0.1;
-                    digitX1 = centerX;
-                    yield centerZ + digitOffset - 0.1;
-                }
-                default -> {
-                    digitX2 = centerX - digitOffset;
-                    digitZ1 = centerZ;
-                    digitX1 = centerX + digitOffset;
-                    yield centerZ;
-                }
-            };
-            if (facing == Direction.NORTH || facing == Direction.EAST) {
-                this.calculateCorners(digitX1, digitZ2, digitScale, facing, this.cornersCache);
-                this.renderDigit7Segment(renderer3D, color, this.cornersCache, y, marker.lightLevel % 10);
-                this.calculateCorners(digitX2, digitZ1, digitScale, facing, this.cornersCache);
-                this.renderDigit7Segment(renderer3D, color, this.cornersCache, y, marker.lightLevel / 10);
-            } else {
-                this.calculateCorners(digitX1, digitZ2, digitScale, facing, this.cornersCache);
-                this.renderDigit7Segment(renderer3D, color, this.cornersCache, y, marker.lightLevel / 10);
-                this.calculateCorners(digitX2, digitZ1, digitScale, facing, this.cornersCache);
-                this.renderDigit7Segment(renderer3D, color, this.cornersCache, y, marker.lightLevel % 10);
+    private void onBlockUpdate(BlockUpdateEvent event) {
+        if (this.lightOverlay.get() && this.rescanOnBlockChange.get() && this.lastScanPos != null) {
+            BlockPos pos = event.pos;
+            if (Math.abs(pos.getX() - this.lastScanPos.getX()) <= this.horizontalRange.get()
+                && Math.abs(pos.getY() - this.lastScanPos.getY()) <= this.verticalRange.get()
+                && Math.abs(pos.getZ() - this.lastScanPos.getZ()) <= this.horizontalRange.get()) {
+                this.rescanPending = true;
             }
         }
     }
 
-    private void calculateCorners(double centerX, double centerZ, double halfWidth, Direction facing, double[] corners) {
-        double halfLength = halfWidth * 2.0;
-        switch (facing) {
-            case NORTH: {
-                corners[0] = centerX - halfWidth;
-                corners[1] = centerZ - halfLength;
-                corners[2] = centerX + halfWidth;
-                corners[3] = centerZ - halfLength;
-                corners[4] = centerX + halfWidth;
-                corners[5] = centerZ + halfLength;
-                corners[6] = centerX - halfWidth;
-                corners[7] = centerZ + halfLength;
-                break;
-            }
-            case SOUTH: {
-                corners[0] = centerX + halfWidth;
-                corners[1] = centerZ + halfLength;
-                corners[2] = centerX - halfWidth;
-                corners[3] = centerZ + halfLength;
-                corners[4] = centerX - halfWidth;
-                corners[5] = centerZ - halfLength;
-                corners[6] = centerX + halfWidth;
-                corners[7] = centerZ - halfLength;
-                break;
-            }
-            case WEST: {
-                corners[0] = centerX - halfLength;
-                corners[1] = centerZ + halfWidth;
-                corners[2] = centerX - halfLength;
-                corners[3] = centerZ - halfWidth;
-                corners[4] = centerX + halfLength;
-                corners[5] = centerZ - halfWidth;
-                corners[6] = centerX + halfLength;
-                corners[7] = centerZ + halfWidth;
-                break;
-            }
-            case EAST: {
-                corners[0] = centerX + halfLength;
-                corners[1] = centerZ - halfWidth;
-                corners[2] = centerX + halfLength;
-                corners[3] = centerZ + halfWidth;
-                corners[4] = centerX - halfLength;
-                corners[5] = centerZ + halfWidth;
-                corners[6] = centerX - halfLength;
-                corners[7] = centerZ - halfWidth;
-                break;
-            }
-            default: {
-                corners[0] = centerX - halfWidth;
-                corners[1] = centerZ - halfLength;
-                corners[2] = centerX + halfWidth;
-                corners[3] = centerZ - halfLength;
-                corners[4] = centerX + halfWidth;
-                corners[5] = centerZ + halfLength;
-                corners[6] = centerX - halfWidth;
-                corners[7] = centerZ + halfLength;
-            }
-        }
-    }
-
-    private void renderDigit7Segment(Renderer3D renderer3D, Color color, double[] corners, double y, int digit) {
-        double x1 = corners[0];
-        double z1 = corners[1];
-        double x2 = corners[2];
-        double z2 = corners[3];
-        double x3 = corners[6];
-        double z3 = corners[7];
-        double width = x2 - x1;
-        double height = z2 - z1;
-        double halfWidth = (x3 - x1) * 0.5;
-        double halfHeight = (z3 - z1) * 0.5;
-        boolean[] segments = DIGIT_SEGMENTS[digit];
-        double[][] segmentLines = SEGMENT_LINES[digit];
-        for (int i = 0; i < 7; ++i) {
-            if (!segments[i]) continue;
-            double[] line = segmentLines[i];
-            double startX = x1 + line[0] * width + line[1] * halfWidth;
-            double startZ = z1 + line[0] * height + line[1] * halfHeight;
-            double endX = x1 + line[2] * width + line[3] * halfWidth;
-            double endZ = z1 + line[2] * height + line[3] * halfHeight;
-            this.drawThickLine(renderer3D, color, startX, y, startZ, endX, y, endZ);
-        }
-    }
-
-    private void drawThickLine(Renderer3D renderer3D, Color color, double x1, double y, double z1, double x2, double y2, double z2) {
-        double dx = x2 - x1;
-        double dz = z2 - z1;
-        double length = Math.sqrt(dx * dx + dz * dz);
-        if (length < 1.0E-4) {
-            return;
-        }
-        double dirX = dx / length;
-        double dirZ = dz / length;
-        double normalX = -dirZ * 0.025;
-        double normalZ = dirX * 0.025;
-        double p1x = x1 + normalX;
-        double p1z = z1 + normalZ;
-        double p2x = x1 - normalX;
-        double p2z = z1 - normalZ;
-        double p3x = x2 - normalX;
-        double p3z = z2 - normalZ;
-        double p4x = x2 + normalX;
-        double p4z = z2 + normalZ;
-        renderer3D.quad(p1x, y, p1z, p2x, y, p2z, p3x, y2, p3z, p4x, y2, p4z, color);
-    }
-
-    private void renderSpawnableBlocks(Renderer3D renderer3D, SphereConfig config) {
-        List<BlockPos> spawnablePosList = this.spawnableBlocksMap.get(config);
-        if (spawnablePosList == null || spawnablePosList.isEmpty()) {
-            return;
-        }
-        Color color = config.spawnableBlockColor.get();
-        Color lineColor = new Color(color.r, color.g, color.b, Math.min(255, color.a + 100));
+    private void scanLightLevels() {
+        this.markerPool.freeAll(this.markers);
+        this.markers.clear();
         Vec3d cameraPos = HePosUtils.getCameraPos();
-        double cameraX = cameraPos.x;
-        double cameraY = cameraPos.y;
-        double cameraZ = cameraPos.z;
-        int renderCount = Math.min(spawnablePosList.size(), config.renderLimit.get());
-        ArrayList<BlockPos> sortedList = new ArrayList<BlockPos>(spawnablePosList);
-        sortedList.sort((pos1, pos2) -> {
-            double dist1 = pos1.getSquaredDistance(cameraX, cameraY, cameraZ);
-            double dist2 = pos2.getSquaredDistance(cameraX, cameraY, cameraZ);
-            return Double.compare(dist1, dist2);
-        });
-        for (int i = 0; i < renderCount; ++i) {
-            BlockPos pos = sortedList.get(i);
-            double x = pos.getX();
-            double y = pos.getY();
-            double z = pos.getZ();
-            double topY = y + 1.005;
-            renderer3D.quad(x, topY, z, x, topY, z + 1.0, x + 1.0, topY, z + 1.0, x + 1.0, topY, z, color);
-            renderer3D.line(x, topY, z, x + 1.0, topY, z, lineColor);
-            renderer3D.line(x + 1.0, topY, z, x + 1.0, topY, z + 1.0, lineColor);
-            renderer3D.line(x + 1.0, topY, z + 1.0, x, topY, z + 1.0, lineColor);
-            renderer3D.line(x, topY, z + 1.0, x, topY, z, lineColor);
+        int cameraX = MathHelper.floor(cameraPos.x);
+        int cameraY = MathHelper.floor(cameraPos.y);
+        int cameraZ = MathHelper.floor(cameraPos.z);
+        int hRange = this.horizontalRange.get();
+        int vRange = this.verticalRange.get();
+        int hRangeSq = hRange * hRange;
+        int threshold = this.spawnThreshold.get();
+        boolean includeSmall = this.includeSmallMobs.get();
+        int minY = Math.max(this.mc.world.getBottomY(), cameraY - vRange);
+        int maxY = Math.min(this.mc.world.getTopYInclusive(), cameraY + vRange);
+        BlockPos.Mutable pos = this.mutablePos;
+        WorldChunk chunk = null;
+        ChunkSection[] sections = null;
+        int sectionTopY = Integer.MIN_VALUE;
+        int chunkX = Integer.MIN_VALUE;
+        int chunkZ = Integer.MIN_VALUE;
+
+        for (int x = cameraX - hRange; x <= cameraX + hRange; x++) {
+            int offsetX = x - cameraX;
+            int offsetXSq = offsetX * offsetX;
+
+            for (int z = cameraZ - hRange; z <= cameraZ + hRange; z++) {
+                int offsetZ = z - cameraZ;
+                if (offsetXSq + offsetZ * offsetZ <= hRangeSq) {
+                    int curChunkX = x >> 4;
+                    int curChunkZ = z >> 4;
+                    if (curChunkX != chunkX || curChunkZ != chunkZ) {
+                        chunk = this.mc.world.getChunk(curChunkX, curChunkZ);
+                        sections = chunk.getSectionArray();
+                        chunkX = curChunkX;
+                        chunkZ = curChunkZ;
+                        int highestSection = chunk.getHighestNonEmptySection();
+                        sectionTopY = highestSection < 0 ? Integer.MIN_VALUE : this.mc.world.getBottomY() + (highestSection << 4) + 15;
+                    }
+
+                    if (!chunk.isEmpty()) {
+                        int columnMaxY = Math.min(maxY, sectionTopY);
+                        if (columnMaxY >= minY) {
+                            BlockState baseState = this.mc.world.getBlockState(pos.set(x, minY - 1, z));
+                            int sectionIndex = Integer.MIN_VALUE;
+
+                            for (int y = minY; y <= columnMaxY; y++) {
+                                int curSectionIndex = this.mc.world.getSectionIndex(y);
+                                if (curSectionIndex != sectionIndex) {
+                                    sectionIndex = curSectionIndex;
+                                    if (curSectionIndex >= 0 && curSectionIndex < sections.length && sections[curSectionIndex].isEmpty()) {
+                                        y = (y & -16) + 15;
+                                        baseState = Blocks.AIR.getDefaultState();
+                                        continue;
+                                    }
+                                }
+
+                                pos.set(x, y, z);
+                                BlockState state = chunk.getBlockState(pos);
+                                if (!state.isAir() && HeBlockUtils.isRail(state)) {
+                                    baseState = state;
+                                } else {
+                                    MobSpawn mobSpawn = this.getMobSpawn(pos, state, baseState, threshold);
+                                    if (mobSpawn != MobSpawn.Always && mobSpawn != MobSpawn.Potential) {
+                                        if (HeBlockUtils.isReplaceable(state, pos)) {
+                                            this.mutableDownPos.set(x, y - 1, z);
+                                            if (baseState.isSolidBlock(this.mc.world, this.mutableDownPos) && (HeBlockUtils.isAboveClear(pos) || includeSmall)) {
+                                                this.markers.add(this.markerPool.get().set(pos, true, this.getLightLevel(pos)));
+                                            }
+                                        }
+                                    } else if (HeBlockUtils.isAboveClear(pos) || includeSmall) {
+                                        this.markers.add(this.markerPool.get().set(pos, false, this.getLightLevel(pos)));
+                                    }
+
+                                    baseState = state;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 
-    private void renderSphereWireframe(Renderer3D renderer3D, SphereConfig config) {
-        double x2;
-        double z2;
-        double x1;
-        double z1;
-        double theta2;
-        double theta1;
-        double ringRadius;
-        double ringY;
-        double phi;
-        int i;
+    private void scanSpheres() {
+        for (SphereConfig config : this.sphereConfigs) {
+            if (config.enabled.get() && config.showSpawnableBlocks.get()) {
+                int cooldown = this.scanCooldownMap.getOrDefault(config, 0);
+                if (cooldown > 0) {
+                    this.scanCooldownMap.put(config, cooldown - 1);
+                } else {
+                    this.scanCooldownMap.put(config, config.scanInterval.get());
+                    BlockPos centerPos = config.center.get();
+                    int radius = config.radius.get();
+                    double centerX = centerPos.getX() + 0.5;
+                    double centerY = centerPos.getY() + 0.5;
+                    double centerZ = centerPos.getZ() + 0.5;
+                    double radiusSq = (double)radius * radius;
+                    LongArrayList spawnablePosList = this.spawnableBlocksMap.computeIfAbsent(config, key -> new LongArrayList());
+                    spawnablePosList.clear();
+                    BlockPos.Mutable pos = this.mutablePos;
+                    int minX = centerPos.getX() - radius;
+                    int maxX = centerPos.getX() + radius;
+                    int minY = Math.max(this.mc.world.getBottomY(), centerPos.getY() - radius);
+                    int maxY = Math.min(this.mc.world.getTopYInclusive(), centerPos.getY() + radius);
+                    int minZ = centerPos.getZ() - radius;
+                    int maxZ = centerPos.getZ() + radius;
+                    boolean includeSmall = config.includeSmallMobs.get();
+
+                    for (int x = minX; x <= maxX; x++) {
+                        double offsetX = x + 0.5 - centerX;
+                        double offsetXSq = offsetX * offsetX;
+
+                        for (int z = minZ; z <= maxZ; z++) {
+                            double offsetZ = z + 0.5 - centerZ;
+                            double offsetXZSq = offsetXSq + offsetZ * offsetZ;
+                            if (!(offsetXZSq > radiusSq)) {
+                                double remainSq = radiusSq - offsetXZSq;
+
+                                for (int y = minY; y <= maxY; y++) {
+                                    double offsetY = y + 0.5 - centerY;
+                                    if (!(offsetY * offsetY > remainSq)) {
+                                        pos.set(x, y, z);
+                                        if (this.isFullOpaqueCube(this.mc.world.getBlockState(pos), pos)) {
+                                            pos.set(x, y + 1, z);
+                                            BlockState aboveState = this.mc.world.getBlockState(pos);
+                                            if (HeBlockUtils.isReplaceable(aboveState, pos)
+                                                && !HeBlockUtils.isRail(aboveState)
+                                                && (HeBlockUtils.isAboveClear(pos) || includeSmall)) {
+                                                spawnablePosList.add(BlockPos.asLong(x, y, z));
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Vec3d cameraPos = HePosUtils.getCameraPos();
+                    spawnablePosList.sort((posA, posB) -> Double.compare(getSquaredDistance(posA, cameraPos), getSquaredDistance(posB, cameraPos)));
+                }
+            }
+        }
+    }
+
+    private static double getSquaredDistance(long packedPos, Vec3d pos) {
+        double dx = BlockPos.unpackLongX(packedPos) + 0.5 - pos.x;
+        double dy = BlockPos.unpackLongY(packedPos) + 0.5 - pos.y;
+        double dz = BlockPos.unpackLongZ(packedPos) + 0.5 - pos.z;
+        return dx * dx + dy * dy + dz * dz;
+    }
+
+    @EventHandler
+    private void onRender(Render3DEvent event) {
+        if (!this.markers.isEmpty() || !this.sphereConfigs.isEmpty()) {
+            Renderer3D renderer = this.seeThroughBlocks.get() ? event.renderer : event.depthRenderer;
+            if (this.lightOverlay.get() && this.showBox.get()) {
+                for (Marker marker : this.markers) {
+                    if (!marker.safe) {
+                        this.renderMarkerBox(renderer, marker, this.spawnColor.get(), marker.y + 0.01);
+                    }
+                }
+            }
+
+            for (SphereConfig config : this.sphereConfigs) {
+                if (config.enabled.get()) {
+                    this.renderSphereWireframe(renderer, config);
+                    if (config.showSpawnableBlocks.get()) {
+                        Renderer3D sphereRenderer = config.seeThrough.get() ? event.renderer : event.depthRenderer;
+                        this.renderSpawnableBlocks(sphereRenderer, config);
+                    }
+                }
+            }
+        }
+    }
+
+    @EventHandler
+    private void onWorldRender(WorldEntityRenderEvent event) {
+        if (this.lightOverlay.get() && this.showNumber.get() && !this.markers.isEmpty()) {
+            RenderLayer renderLayer = this.seeThroughBlocks.get() ? RenderLayers.textSeeThrough(LIGHT_LEVEL_TEXTURE) : RenderLayers.text(LIGHT_LEVEL_TEXTURE);
+            boolean hasLightUv = renderLayer.getVertexFormat().contains(VertexFormatElement.UV2);
+            Vec3d cameraPos = event.getPos();
+            double scale = this.numberScale.get() * 2.0;
+            double angle = Math.toRadians(180.0 - this.getCameraFacing().getPositiveHorizontalDegrees());
+            float cos = (float)Math.cos(angle);
+            float sin = (float)Math.sin(angle);
+            float[] cornerX = new float[4];
+            float[] cornerZ = new float[4];
+
+            for (int i = 0; i < 4; i++) {
+                cornerX[i] = (float)((CORNER_X[i] * cos - CORNER_Z[i] * sin) * scale);
+                cornerZ[i] = (float)((-CORNER_X[i] * sin - CORNER_Z[i] * cos) * scale);
+            }
+
+            event.getCommandQueue()
+                .submitCustom(
+                    event.getMatrixStack(),
+                    renderLayer,
+                    (matrixStack, vertexConsumer) -> {
+                        for (Marker marker : this.markers) {
+                            float x = (float)(marker.x + 0.5 - cameraPos.x);
+                            float y = (float)(marker.y + 0.01 - cameraPos.y);
+                            float z = (float)(marker.z + 0.5 - cameraPos.z);
+                            int lightLevel = MathHelper.clamp(marker.lightLevel, 0, 15);
+                            float u = (lightLevel & 3) * 0.25F;
+                            float v = (lightLevel >> 2) * 0.25F;
+                            Color color = marker.safe ? this.safeColor.get() : this.spawnColor.get();
+                            int red = color.r;
+                            int green = color.g;
+                            int blue = color.b;
+                            int alpha = color.a;
+
+                            for (int i = 0; i < 4; i++) {
+                                VertexConsumer consumer = vertexConsumer.vertex(matrixStack, x + cornerX[i], y, z + cornerZ[i])
+                                    .color(red, green, blue, alpha)
+                                    .texture(u + CORNER_U[i], v + CORNER_V[i]);
+                                if (hasLightUv) {
+                                    consumer.light(15728880);
+                                }
+                            }
+                        }
+                    }
+                );
+        }
+    }
+
+    private void renderMarkerBox(Renderer3D renderer, Marker marker, Color color, double y) {
+        double inset = 0.05;
+        renderer.line(marker.x + inset, y, marker.z + inset, marker.x + 1.0 - inset, y, marker.z + inset, color);
+        renderer.line(marker.x + 1.0 - inset, y, marker.z + inset, marker.x + 1.0 - inset, y, marker.z + 1.0 - inset, color);
+        renderer.line(marker.x + 1.0 - inset, y, marker.z + 1.0 - inset, marker.x + inset, y, marker.z + 1.0 - inset, color);
+        renderer.line(marker.x + inset, y, marker.z + 1.0 - inset, marker.x + inset, y, marker.z + inset, color);
+    }
+
+    private void renderSpawnableBlocks(Renderer3D renderer, SphereConfig config) {
+        LongArrayList spawnablePosList = this.spawnableBlocksMap.get(config);
+        if (spawnablePosList != null && !spawnablePosList.isEmpty()) {
+            Color color = config.spawnableBlockColor.get();
+            Color lineColor = new Color(color.r, color.g, color.b, Math.min(255, color.a + 100));
+            int renderCount = Math.min(spawnablePosList.size(), config.renderLimit.get());
+
+            for (int i = 0; i < renderCount; i++) {
+                long packedPos = spawnablePosList.getLong(i);
+                double x = BlockPos.unpackLongX(packedPos);
+                double z = BlockPos.unpackLongZ(packedPos);
+                double y = BlockPos.unpackLongY(packedPos) + 1.005;
+                renderer.quad(x, y, z, x, y, z + 1.0, x + 1.0, y, z + 1.0, x + 1.0, y, z, color);
+                renderer.line(x, y, z, x + 1.0, y, z, lineColor);
+                renderer.line(x + 1.0, y, z, x + 1.0, y, z + 1.0, lineColor);
+                renderer.line(x + 1.0, y, z + 1.0, x, y, z + 1.0, lineColor);
+                renderer.line(x, y, z + 1.0, x, y, z, lineColor);
+            }
+        }
+    }
+
+    private void renderSphereWireframe(Renderer3D renderer, SphereConfig config) {
         BlockPos centerPos = config.center.get();
-        double centerX = (double)centerPos.getX() + 0.5;
-        double centerY = (double)centerPos.getY() + 0.5;
-        double centerZ = (double)centerPos.getZ() + 0.5;
+        double centerX = centerPos.getX() + 0.5;
+        double centerY = centerPos.getY() + 0.5;
+        double centerZ = centerPos.getZ() + 0.5;
         double radius = config.radius.get();
         int segments = config.segments.get();
         Color color = config.wireframeColor.get();
-        int halfSegments = Math.max(2, segments / 2);
-        for (i = 1; i < halfSegments; ++i) {
-            phi = Math.PI * (double)i / (double)halfSegments;
-            ringY = centerY + radius * Math.cos(phi);
-            ringRadius = radius * Math.sin(phi);
-            for (int j = 0; j < segments; ++j) {
-                theta1 = Math.PI * 2 * (double)j / (double)segments;
-                theta2 = Math.PI * 2 * (double)((j + 1) % segments) / (double)segments;
-                x1 = centerX + ringRadius * Math.cos(theta1);
-                z1 = centerZ + ringRadius * Math.sin(theta1);
-                x2 = centerX + ringRadius * Math.cos(theta2);
-                z2 = centerZ + ringRadius * Math.sin(theta2);
-                renderer3D.line(x1, ringY, z1, x2, ringY, z2, color);
+        int ringCount = Math.max(2, segments / 2);
+
+        for (int i = 1; i < ringCount; i++) {
+            double phi = Math.PI * i / ringCount;
+            double ringY = centerY + radius * Math.cos(phi);
+            double ringRadius = radius * Math.sin(phi);
+
+            for (int j = 0; j < segments; j++) {
+                double theta1 = Math.PI * 2 * j / segments;
+                double theta2 = Math.PI * 2 * ((j + 1) % segments) / segments;
+                double x1 = centerX + ringRadius * Math.cos(theta1);
+                double z1 = centerZ + ringRadius * Math.sin(theta1);
+                double x2 = centerX + ringRadius * Math.cos(theta2);
+                double z2 = centerZ + ringRadius * Math.sin(theta2);
+                renderer.line(x1, ringY, z1, x2, ringY, z2, color);
             }
         }
-        for (i = 0; i < segments; ++i) {
-            phi = Math.PI * 2 * (double)i / (double)segments;
-            for (int j = 0; j < halfSegments; ++j) {
-                double phi1 = Math.PI * (double)j / (double)halfSegments;
-                double phi2 = Math.PI * (double)(j + 1) / (double)halfSegments;
-                double x = centerX + radius * Math.sin(phi1) * Math.cos(phi);
-                double y = centerY + radius * Math.cos(phi1);
-                double z = centerZ + radius * Math.sin(phi1) * Math.sin(phi);
-                double x2b = centerX + radius * Math.sin(phi2) * Math.cos(phi);
-                double y2b = centerY + radius * Math.cos(phi2);
-                double z2b = centerZ + radius * Math.sin(phi2) * Math.sin(phi);
-                renderer3D.line(x, y, z, x2b, y2b, z2b, color);
+
+        for (int i = 0; i < segments; i++) {
+            double theta = Math.PI * 2 * i / segments;
+
+            for (int j = 0; j < ringCount; j++) {
+                double phi1 = Math.PI * j / ringCount;
+                double phi2 = Math.PI * (j + 1) / ringCount;
+                double x1 = centerX + radius * Math.sin(phi1) * Math.cos(theta);
+                double y1 = centerY + radius * Math.cos(phi1);
+                double z1 = centerZ + radius * Math.sin(phi1) * Math.sin(theta);
+                double x2 = centerX + radius * Math.sin(phi2) * Math.cos(theta);
+                double y2 = centerY + radius * Math.cos(phi2);
+                double z2 = centerZ + radius * Math.sin(phi2) * Math.sin(theta);
+                renderer.line(x1, y1, z1, x2, y2, z2, color);
             }
         }
     }
@@ -550,38 +532,26 @@ public class RedstoneAssist extends Module {
         return this.mc.world.getLightLevel(LightType.BLOCK, pos);
     }
 
-    private BlockUtils.MobSpawn getMobSpawn(BlockPos pos, BlockState state, int threshold) {
-        boolean isThinSnow = state.getBlock() instanceof SnowBlock && (Integer)state.get((Property)SnowBlock.LAYERS) == 1;
-        if (!HeBlockUtils.isReplaceable(state, pos) && !isThinSnow) {
-            return BlockUtils.MobSpawn.Never;
+    private MobSpawn getMobSpawn(BlockPos pos, BlockState state, BlockState baseState, int threshold) {
+        boolean thinSnow = state.getBlock() instanceof SnowBlock && state.get(SnowBlock.LAYERS) == 1;
+        if (!HeBlockUtils.isReplaceable(state, pos) && !thinSnow) {
+            return MobSpawn.Never;
+        } else if (!BlockUtils.isValidSpawnBlock(baseState)) {
+            return MobSpawn.Never;
+        } else if (this.mc.world.getLightLevel(LightType.BLOCK, pos) > threshold) {
+            return MobSpawn.Never;
+        } else {
+            return this.mc.world.getLightLevel(LightType.SKY, pos) > threshold ? MobSpawn.Potential : MobSpawn.Always;
         }
-        if (!BlockUtils.isValidSpawnBlock(this.mc.world.getBlockState(pos.down()))) {
-            return BlockUtils.MobSpawn.Never;
-        }
-        if (this.mc.world.getLightLevel(LightType.BLOCK, pos) > threshold) {
-            return BlockUtils.MobSpawn.Never;
-        }
-        if (this.mc.world.getLightLevel(LightType.SKY, pos) > threshold) {
-            return BlockUtils.MobSpawn.Potential;
-        }
-        return BlockUtils.MobSpawn.Always;
-    }
-
-    private boolean isValidSpawnBase(BlockPos pos) {
-        BlockState state = this.mc.world.getBlockState(pos);
-        return state.isSolidBlock((BlockView)this.mc.world, pos);
     }
 
     private boolean isFullOpaqueCube(BlockState state, BlockPos pos) {
-        return state.isSolidBlock((BlockView)this.mc.world, pos) && state.isOpaque() && state.isFullCube((BlockView)this.mc.world, pos);
+        return state.isSolidBlock(this.mc.world, pos) && state.isOpaque() && state.isFullCube(this.mc.world, pos);
     }
 
     private Direction getCameraFacing() {
-        Freecam freecam = (Freecam)Modules.get().get(Freecam.class);
-        if (freecam != null && freecam.isActive()) {
-            return Direction.fromHorizontalDegrees((double)freecam.yaw);
-        }
-        return this.mc.player.getHorizontalFacing();
+        Freecam freecam = Modules.get().get(Freecam.class);
+        return freecam != null && freecam.isActive() ? Direction.fromHorizontalDegrees(freecam.yaw) : this.mc.player.getHorizontalFacing();
     }
 
     public WWidget getWidget(GuiTheme guiTheme) {
@@ -591,66 +561,71 @@ public class RedstoneAssist extends Module {
     }
 
     private void fillSphereWidgets(GuiTheme guiTheme, WVerticalList wVerticalList) {
-        WSection wSection = (WSection)wVerticalList.add((WWidget)guiTheme.section("球体渲染 (" + this.sphereConfigs.size() + ")")).expandX().widget();
-        WTable wTable = (WTable)wSection.add((WWidget)guiTheme.table()).expandX().widget();
-        for (SphereConfig config : this.sphereConfigs) {
-            WCheckbox wCheckbox = (WCheckbox)wTable.add((WWidget)guiTheme.checkbox(config.enabled.get())).widget();
-            wCheckbox.action = () -> config.enabled.set(wCheckbox.checked);
-            String labelText = config.name.get() + " 半径=" + String.valueOf(config.radius.get());
-            wTable.add((WWidget)guiTheme.label(labelText)).expandX().widget();
-            WButton editButton = (WButton)wTable.add((WWidget)guiTheme.button(GuiRenderer.EDIT)).widget();
-            editButton.action = () -> this.mc.setScreen(new SphereEditScreen(guiTheme, config));
-            WButton centerButton = (WButton)wTable.add((WWidget)guiTheme.button("定位到玩家")).widget();
-            centerButton.action = () -> {
+        WSection wSection = wVerticalList.add(guiTheme.section("球体渲染 (" + this.sphereConfigs.size() + ")")).expandX().widget();
+        WTable wTable = wSection.add(guiTheme.table()).expandX().widget();
+
+        for (SphereConfig sphereConfig : this.sphereConfigs) {
+            WCheckbox wCheckbox = wTable.add(guiTheme.checkbox(sphereConfig.enabled.get())).widget();
+            wCheckbox.action = () -> sphereConfig.enabled.set(wCheckbox.checked);
+            String text = sphereConfig.name.get() + " 半径=" + sphereConfig.radius.get();
+            wTable.add(guiTheme.label(text)).expandX().widget();
+            WButton wButton = wTable.add(guiTheme.button(GuiRenderer.EDIT)).widget();
+            wButton.action = () -> this.mc.setScreen(new SphereEditScreen(guiTheme, sphereConfig));
+            WButton wButton2 = wTable.add(guiTheme.button("定位到玩家")).widget();
+            wButton2.action = () -> {
                 Vec3d cameraPos = HePosUtils.getCameraPos();
-                config.center.set(BlockPos.ofFloored(cameraPos));
+                sphereConfig.center.set(BlockPos.ofFloored(cameraPos));
             };
-            WMinus removeButton = (WMinus)wTable.add((WWidget)guiTheme.minus()).widget();
-            removeButton.action = () -> {
-                this.sphereConfigs.remove(config);
-                this.spawnableBlocksMap.remove(config);
-                this.scanCooldownMap.remove(config);
+            WMinus wMinus = wTable.add(guiTheme.minus()).widget();
+            wMinus.action = () -> {
+                this.sphereConfigs.remove(sphereConfig);
+                this.spawnableBlocksMap.remove(sphereConfig);
+                this.scanCooldownMap.remove(sphereConfig);
                 wVerticalList.clear();
                 this.fillSphereWidgets(guiTheme, wVerticalList);
             };
             wTable.row();
         }
-        WTable addTable = (WTable)wVerticalList.add((WWidget)guiTheme.table()).expandX().widget();
-        WButton addButton = (WButton)addTable.add((WWidget)guiTheme.button("添加球体")).expandX().widget();
-        addButton.action = () -> {
+
+        WTable wTable2 = wVerticalList.add(guiTheme.table()).expandX().widget();
+        WButton wButton3 = wTable2.add(guiTheme.button("添加球体")).expandX().widget();
+        wButton3.action = () -> {
             Vec3d cameraPos = HePosUtils.getCameraPos();
             BlockPos playerPos = BlockPos.ofFloored(cameraPos);
             this.sphereConfigs.add(new SphereConfig("球体" + (this.sphereConfigs.size() + 1), playerPos));
             wVerticalList.clear();
             this.fillSphereWidgets(guiTheme, wVerticalList);
         };
-        addTable.row();
+        wTable2.row();
     }
 
     public NbtCompound toTag() {
-        NbtCompound tag = super.toTag();
+        NbtCompound nbt = super.toTag();
         NbtList sphereList = new NbtList();
-        for (SphereConfig config : this.sphereConfigs) {
-            sphereList.add(config.settings.toTag());
+
+        for (SphereConfig sphereConfig : this.sphereConfigs) {
+            sphereList.add(sphereConfig.settings.toTag());
         }
-        tag.put("spheres", sphereList);
-        return tag;
+
+        nbt.put("spheres", sphereList);
+        return nbt;
     }
 
-    public Module fromTag(NbtCompound tag) {
-        super.fromTag(tag);
+    public Module fromTag(NbtCompound nbt) {
+        super.fromTag(nbt);
         this.sphereConfigs.clear();
         this.spawnableBlocksMap.clear();
         this.scanCooldownMap.clear();
-        if (tag.contains("spheres")) {
-            NbtList sphereList = tag.getListOrEmpty("spheres");
-            for (NbtElement element : sphereList) {
-                if (element.getType() != 10) continue;
-                SphereConfig config = new SphereConfig("", BlockPos.ORIGIN);
-                config.settings.fromTag((NbtCompound)element);
-                this.sphereConfigs.add(config);
+        if (nbt.contains("spheres")) {
+            for (NbtElement element : nbt.getListOrEmpty("spheres")) {
+                if (element.getType() == 10) {
+                    SphereConfig sphereConfig = new SphereConfig("", BlockPos.ORIGIN);
+                    sphereConfig.settings.fromTag((NbtCompound)element);
+                    this.sphereConfigs.add(sphereConfig);
+                }
             }
         }
+
         return this;
     }
 
@@ -658,6 +633,9 @@ public class RedstoneAssist extends Module {
         if (!enabled) {
             this.markerPool.freeAll(this.markers);
             this.markers.clear();
+            this.lastScanPos = null;
+        } else {
+            this.rescanPending = true;
         }
     }
 
@@ -666,85 +644,5 @@ public class RedstoneAssist extends Module {
         this.onLightOverlayChanged(false);
         this.spawnableBlocksMap.clear();
         this.scanCooldownMap.clear();
-    }
-
-    public /* synthetic */ Object a(NbtCompound tag) {
-        return this.fromTag(tag);
-    }
-
-    static {
-        for (int i = 0; i <= 9; ++i) {
-            boolean[] segments = DIGIT_SEGMENTS[i];
-            double[][] lines = SEGMENT_LINES[i];
-            if (segments[0]) {
-                lines[0][0] = 0.0;
-                lines[0][1] = 0.0;
-                lines[0][2] = 1.0;
-                lines[0][3] = 0.0;
-            }
-            if (segments[1]) {
-                lines[1][0] = 0.0;
-                lines[1][1] = 0.0;
-                lines[1][2] = 0.0;
-                lines[1][3] = 1.0;
-            }
-            if (segments[2]) {
-                lines[2][0] = 1.0;
-                lines[2][1] = 0.0;
-                lines[2][2] = 1.0;
-                lines[2][3] = 1.0;
-            }
-            if (segments[3]) {
-                lines[3][0] = 0.0;
-                lines[3][1] = 1.0;
-                lines[3][2] = 1.0;
-                lines[3][3] = 1.0;
-            }
-            if (segments[4]) {
-                lines[4][0] = 0.0;
-                lines[4][1] = 1.0;
-                lines[4][2] = 0.0;
-                lines[4][3] = 2.0;
-            }
-            if (segments[5]) {
-                lines[5][0] = 1.0;
-                lines[5][1] = 1.0;
-                lines[5][2] = 1.0;
-                lines[5][3] = 2.0;
-            }
-            if (!segments[6]) continue;
-            lines[6][0] = 0.0;
-            lines[6][1] = 2.0;
-            lines[6][2] = 1.0;
-            lines[6][3] = 2.0;
-        }
-    }
-
-    static class RedstoneAssistDirectionSwitchMap {
-        static final /* synthetic */ int[] a;
-
-        static {
-            a = new int[Direction.values().length];
-            try {
-                RedstoneAssistDirectionSwitchMap.a[Direction.NORTH.ordinal()] = 1;
-            }
-            catch (NoSuchFieldError noSuchFieldError) {
-            }
-            try {
-                RedstoneAssistDirectionSwitchMap.a[Direction.SOUTH.ordinal()] = 2;
-            }
-            catch (NoSuchFieldError noSuchFieldError) {
-            }
-            try {
-                RedstoneAssistDirectionSwitchMap.a[Direction.WEST.ordinal()] = 3;
-            }
-            catch (NoSuchFieldError noSuchFieldError) {
-            }
-            try {
-                RedstoneAssistDirectionSwitchMap.a[Direction.EAST.ordinal()] = 4;
-            }
-            catch (NoSuchFieldError noSuchFieldError) {
-            }
-        }
     }
 }

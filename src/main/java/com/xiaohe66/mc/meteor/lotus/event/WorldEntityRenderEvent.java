@@ -1,14 +1,5 @@
-/*
- * Decompiled with CFR 0.152.
- * 
- * Could not load the following classes:
- *  net.minecraft.client.render.command.OrderedRenderCommandQueue
- *  net.minecraft.util.math.Vec3d
- *  net.minecraft.client.util.math.MatrixStack
- */
 package com.xiaohe66.mc.meteor.lotus.event;
 
-import com.xiaohe66.mc.meteor.lotus.event.Event;
 import net.minecraft.client.render.command.OrderedRenderCommandQueue;
 import net.minecraft.client.util.math.MatrixStack;
 import net.minecraft.util.math.Vec3d;
@@ -42,4 +33,3 @@ public class WorldEntityRenderEvent extends Event {
         return this.pos;
     }
 }
-

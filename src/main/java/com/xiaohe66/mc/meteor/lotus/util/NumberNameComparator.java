@@ -1,6 +1,3 @@
-/*
- * Decompiled with CFR 0.152.
- */
 package com.xiaohe66.mc.meteor.lotus.util;
 
 import java.util.Comparator;
@@ -25,6 +22,7 @@ public class NumberNameComparator implements Comparator<String> {
             num1 = Integer.parseInt(matcher1.group(1));
             num2 = Integer.parseInt(matcher1.group(2));
         }
+
         Matcher matcher2 = PATTERN.matcher(name2);
         String prefix2 = name2;
         int num3 = 0;
@@ -34,6 +32,7 @@ public class NumberNameComparator implements Comparator<String> {
             num3 = Integer.parseInt(matcher2.group(1));
             num4 = Integer.parseInt(matcher2.group(2));
         }
+
         int result = prefix1.compareTo(prefix2);
         if (result == 0) {
             result = Integer.compare(num1, num3);

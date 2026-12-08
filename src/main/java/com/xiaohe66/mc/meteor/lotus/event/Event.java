@@ -1,6 +1,3 @@
-/*
- * Decompiled with CFR 0.152.
- */
 package com.xiaohe66.mc.meteor.lotus.event;
 
 public class Event {
@@ -41,6 +38,6 @@ public class Event {
 
     public enum Stage {
         Pre,
-        Post;
+        Post
     }
 }

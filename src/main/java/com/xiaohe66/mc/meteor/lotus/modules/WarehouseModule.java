@@ -1,13 +1,15 @@
 package com.xiaohe66.mc.meteor.lotus.modules;
 
 import com.xiaohe66.mc.meteor.lotus.bo.StoragePos;
-import com.xiaohe66.mc.meteor.lotus.modules.step.Step;
 import com.xiaohe66.mc.meteor.lotus.modules.step.Steps;
 import com.xiaohe66.mc.meteor.lotus.util.HeBlockUtils;
 import com.xiaohe66.mc.meteor.lotus.util.HeInvUtils;
 import com.xiaohe66.mc.meteor.lotus.util.HeItemUtils;
 import com.xiaohe66.mc.meteor.lotus.util.HeRotationUtils;
 import com.xiaohe66.mc.meteor.lotus.util.ShulkerBoxReader;
+
+import java.util.Set;
+import java.util.function.Predicate;
 import meteordevelopment.meteorclient.utils.misc.Names;
 import meteordevelopment.meteorclient.utils.player.InvUtils;
 import meteordevelopment.meteorclient.utils.world.BlockUtils;
@@ -17,10 +19,8 @@ import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
 import net.minecraft.util.math.BlockPos;
-import java.util.Set;
-import java.util.function.Predicate;
 
-public abstract class WarehouseModule extends WalkModule {
+public class WarehouseModule extends WalkModule {
     public static final Set<Item> PICKAXES = Set.of(Items.DIAMOND_PICKAXE, Items.NETHERITE_PICKAXE);
 
     public WarehouseModule(String title, String description) {
@@ -47,12 +47,12 @@ public abstract class WarehouseModule extends WalkModule {
 
     protected void takeEmptyKit(StoragePos pos, int count) {
         int emptyBoxCount = 0;
-        for (int i = 0; i < 36; ++i) {
+        for (int i = 0; i < 36; i++) {
             ItemStack stack = this.getItemStack(i);
             if (HeItemUtils.isShulkerBox(stack.getItem())) {
                 ShulkerBoxReader reader = new ShulkerBoxReader(stack);
                 if (reader.isEmpty()) {
-                    ++emptyBoxCount;
+                    emptyBoxCount++;
                 }
             }
         }
@@ -67,7 +67,7 @@ public abstract class WarehouseModule extends WalkModule {
                     InvUtils.shiftClick().slotId(this.getCurScreenSlot());
                     this.setDelay();
                 } else {
-                    this.error("<空盒箱>缺少空盒子", new Object[0]);
+                    this.error("<空盒箱>缺少空盒子");
                     this.toggle();
                 }
             });
@@ -116,16 +116,16 @@ public abstract class WarehouseModule extends WalkModule {
 
     protected void putKit(StoragePos pos, Predicate<ShulkerBoxReader> predicate) {
         if (this.notInOperationRange(pos)) {
-            this.gotoBtnPos(pos, "<存kit>距离不够，尝试移动", Steps.PUT_KIT);
+            this.gotoBtnPos(pos, "<存kit>距离不够，尝试移动", this.step);
         } else {
             ShulkerBoxReader kit = this.findShulkerInPlayer(predicate);
             if (kit == null) {
-                this.warning("放kit, 但身上没有...", new Object[0]);
+                this.warning("放kit, 但身上没有...");
                 this.step = Steps.NEXT;
             } else {
                 this.openChest(pos.getPutPos(), containerMenu -> {
                     if (this.isContainerFull()) {
-                        this.error("<存kit>箱满，无法存放", new Object[0]);
+                        this.error("<存kit>箱满，无法存放");
                         this.toggle();
                     } else {
                         InvUtils.shiftClick().slot(this.getCurPlayerSlot());
@@ -143,7 +143,7 @@ public abstract class WarehouseModule extends WalkModule {
             this.openChest(pos.getTakePos(), containerMenu -> {
                 ShulkerBoxReader kit = this.findShulkerInScreen(predicate);
                 if (kit == null) {
-                    this.error("库存不足", new Object[0]);
+                    this.error("库存不足");
                     this.toggle();
                 } else {
                     InvUtils.shiftClick().slotId(this.getCurScreenSlot());

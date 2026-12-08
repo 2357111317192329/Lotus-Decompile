@@ -9,6 +9,14 @@ import com.xiaohe66.mc.meteor.lotus.util.HeItemUtils;
 import com.xiaohe66.mc.meteor.lotus.util.HePosUtils;
 import com.xiaohe66.mc.meteor.lotus.util.ShulkerBoxReader;
 import com.xiaohe66.mc.meteor.lotus.util.WarehouseHelper;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 import meteordevelopment.meteorclient.settings.BoolSetting;
 import meteordevelopment.meteorclient.settings.IntSetting;
 import meteordevelopment.meteorclient.settings.ItemSetting;
@@ -23,12 +31,6 @@ import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
 import net.minecraft.util.math.BlockPos;
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
 
 public class AutoKit extends WarehouseModule {
     private final Setting<Integer> scanRange;
@@ -58,7 +60,6 @@ public class AutoKit extends WarehouseModule {
         this.finishBoxMarker = sgGeneral.add(new ItemSetting.Builder().name("成品标识").description("成品kit箱子展示框上的物品").filter(HeItemUtils::isShulkerBox).defaultValue(Items.LIGHT_BLUE_SHULKER_BOX).build());
         this.miscBoxMarker = sgGeneral.add(new ItemSetting.Builder().name("杂盒标识").description("杂盒箱子展示框上的物品").filter(HeItemUtils::isShulkerBox).defaultValue(Items.WHITE_SHULKER_BOX).build());
         this.initSetting = sgGeneral.add(new BoolSetting.Builder().name("初始化").description("使用前需要先初始化，保存所有箱子位置并读取主手盒子作为模板").defaultValue(false).onChanged(this::doInit).build());
-        this.templateIndex = 0;
         this.addStep(Steps.NEXT, this::dispatch);
         this.addStep(Steps.PUT_ITEM, this::putItem);
         this.addStep(Steps.TAKE_ITEM, this::takeItem);
@@ -82,7 +83,7 @@ public class AutoKit extends WarehouseModule {
 
     @Override
     protected boolean allowQuickStop() {
-        return this.step != Steps.NEXT;
+        return this.step != Steps.WALKING;
     }
 
     @Override
@@ -101,6 +102,15 @@ public class AutoKit extends WarehouseModule {
         this.currentItem = null;
         this.currentPos = null;
         this.dispatch();
+    }
+
+    @Override
+    public void onDeactivate() {
+        super.onDeactivate();
+        this.templateIndex = 0;
+        this.currentItem = null;
+        this.currentPos = null;
+        HeInvUtils.closeCurScreen();
     }
 
     private void doInit(Boolean enabled) {
@@ -138,58 +148,59 @@ public class AutoKit extends WarehouseModule {
         } else if (this.miscPos == null) {
             this.warning("未检测到<杂盒>位置，请在对应展示框放置" + Names.get(this.miscBoxMarker.get()));
             return false;
-        } else {
-            ItemStack mainHand = this.mc.player.getMainHandStack();
-            if (!HeItemUtils.isShulkerBox(mainHand.getItem())) {
-                this.warning("主手未持有潜影盒，请手持模板盒子后重新初始化");
-                return false;
-            }
-            ShulkerBoxReader reader = new ShulkerBoxReader(mainHand);
-            if (reader.isEmpty()) {
-                this.warning("主手潜影盒为空，请放入模板物品后重新初始化");
-                return false;
-            }
-            this.template.clear();
-            for (ItemStack stack : reader) {
-                if (stack.isEmpty()) {
-                    this.template.add(null);
-                } else {
-                    ItemBo itemBo = new ItemBo(stack);
-                    int count = stack.getCount();
-                    if (count < stack.getMaxCount()) {
-                        int half = stack.getMaxCount() / 2;
-                        count = count >= half ? half : 1;
-                    }
-                    this.template.add(new ItemQty(itemBo, count));
-                }
-            }
-            if (this.template.isEmpty()) {
-                this.warning("未能从主手盒子读取到模板物品");
-                return false;
-            }
-            this.warehouseHelper.printIdentified();
-            this.info("初始化完毕！");
-            return true;
         }
+        ItemStack mainHand = this.mc.player.getMainHandStack();
+        if (!HeItemUtils.isShulkerBox(mainHand.getItem())) {
+            this.warning("主手未持有潜影盒，请手持模板盒子后重新初始化");
+            return false;
+        }
+        ShulkerBoxReader reader = new ShulkerBoxReader(mainHand);
+        if (reader.isEmpty()) {
+            this.warning("主手潜影盒为空，请放入模板物品后重新初始化");
+            return false;
+        }
+        this.template.clear();
+        for (ItemStack stack : reader) {
+            if (stack.isEmpty()) {
+                this.template.add(null);
+            } else {
+                ItemBo itemBo = new ItemBo(stack);
+                int count = stack.getCount();
+                if (count < stack.getMaxCount()) {
+                    int half = stack.getMaxCount() / 2;
+                    count = count >= half ? half : 1;
+                }
+                this.template.add(new ItemQty(itemBo, count));
+            }
+        }
+        if (this.template.isEmpty()) {
+            this.warning("未能从主手盒子读取到模板物品");
+            return false;
+        }
+        this.warehouseHelper.printIdentified();
+        this.warning("初始化完毕！");
+        return true;
     }
 
     private void dispatch() {
-        List<ItemEntity> itemEntities = this.mc.world.getEntitiesByClass(ItemEntity.class, this.mc.player.getBoundingBox().expand(5.0F), entity -> HeItemUtils.isShulkerBox(entity.getStack().getItem()));
-        if (!itemEntities.isEmpty()) {
-            ItemEntity itemEntity = itemEntities.getFirst();
-            BlockPos targetPos = null;
-            if (itemEntity.getY() != (double) this.mc.player.getBlockY()) {
-                targetPos = HePosUtils.getBlockPos(itemEntity.getEntityPos());
+        List<ItemEntity> items = this.mc
+            .world
+            .getEntitiesByClass(ItemEntity.class, this.mc.player.getBoundingBox().expand(5.0), item -> HeItemUtils.isShulkerBox(item.getStack().getItem()));
+        if (!items.isEmpty()) {
+            ItemEntity itemEntity = items.getFirst();
+            BlockPos blockPos = null;
+            if (itemEntity.getY() != this.mc.player.getBlockY()) {
+                blockPos = HePosUtils.getBlockPos(itemEntity.getEntityPos());
             }
-            if (targetPos == null) {
-                targetPos = itemEntity.getBlockPos();
+            if (blockPos == null) {
+                blockPos = itemEntity.getBlockPos();
             }
-            this.gotoTargetIfNeed(targetPos, 0, Steps.NEXT, "捡kit");
+            this.gotoTargetIfNeed(blockPos, 0, Steps.NEXT, "捡kit");
         } else {
             int emptyCount = 0;
             int firstSlot = -1;
             while (true) {
-                ShulkerBoxReader box = this.findShulkerInPlayer(boxReader -> true);
+                ShulkerBoxReader box = this.findShulkerInPlayer(reader -> true);
                 if (box == null) {
                     break;
                 }
@@ -208,23 +219,22 @@ public class AutoKit extends WarehouseModule {
                 if (firstSlot == -1) {
                     firstSlot = slot;
                 }
-                ++emptyCount;
-                if (emptyCount >= this.takeEmptyCount.get()) {
+                if (++emptyCount >= this.takeEmptyCount.get()) {
                     this.step = Steps.PUT_EMPTY_KIT;
                     return;
                 }
             }
             this.needed.clear();
             int end = Math.min(this.template.size(), this.templateIndex + this.operationCount.get());
-            for (int i = this.templateIndex; i < end; ++i) {
-                ItemQty qty = this.template.get(i);
-                this.needed.merge(qty.getItem(), qty.getCount(), Integer::sum);
+            for (int index = this.templateIndex; index < end; index++) {
+                ItemQty itemQty = this.template.get(index);
+                this.needed.merge(itemQty.getItem(), itemQty.getCount(), Integer::sum);
             }
             if (this.needed.isEmpty()) {
                 this.kitFull();
             } else {
-                Set<ItemBo> neededSet = this.needed.keySet();
-                Map<ItemBo, Integer> owned = HeInvUtils.countItems(this.warehouseHelper.getLockedSlots(), neededSet);
+                Set<ItemBo> itemBoSet = this.needed.keySet();
+                Map<ItemBo, Integer> owned = HeInvUtils.countItems(this.warehouseHelper.getLockedSlots(), itemBoSet);
                 HashSet<ItemBo> satisfied = new HashSet<>();
                 for (Map.Entry<ItemBo, Integer> entry : this.needed.entrySet()) {
                     ItemBo itemBo = entry.getKey();
@@ -238,7 +248,7 @@ public class AutoKit extends WarehouseModule {
                         }
                     }
                 }
-                if (satisfied.equals(this.needed)) {
+                if (satisfied.equals(this.needed.keySet())) {
                     this.step = Steps.PUT_ITEM;
                 } else {
                     for (ItemBo itemBo : satisfied) {
@@ -265,7 +275,7 @@ public class AutoKit extends WarehouseModule {
         } else {
             ItemBo itemBo = this.warehouseHelper.findNearestUnmapped(this.needed.keySet());
             if (itemBo == null) {
-                this.warning("缺少盒装kit: %s", itemBo.getName());
+                this.warning("缺少盒装kit位置: %s", this.needed.keySet().stream().map(ItemBo::getName).collect(Collectors.joining(",")));
                 this.toggle();
             } else {
                 this.currentPos = this.warehouseHelper.getUnmappedPosition(itemBo);
@@ -284,7 +294,10 @@ public class AutoKit extends WarehouseModule {
                     this.openChest(this.currentPos.getKitPos(), container -> {
                         Integer need = this.needed.get(itemBo);
                         int takeCount = Math.min(need, itemBo.getItem().getMaxCount());
-                        ItemStack stack = this.findScreenStack(s -> itemBo.isSameItem(s) && s.getCount() >= takeCount);
+                        ItemStack stack = this.nextScreenStack(s -> itemBo.isSameItem(s) && s.getCount() >= takeCount);
+                        if (stack.isEmpty()) {
+                            stack = this.nextScreenStack(itemBo::isSameItem);
+                        }
                         if (stack.isEmpty()) {
                             this.breakPos = this.currentPos;
                             this.closeNext(Steps.BREAK_KIT);
@@ -309,8 +322,8 @@ public class AutoKit extends WarehouseModule {
         if (this.templateIndex >= this.template.size()) {
             this.kitFull();
         } else {
-            ItemQty qty = this.template.get(this.templateIndex);
-            ItemStack stack = this.findPlayerStack(s -> this.warehouseHelper.isUnlockedSlot(this.getCurPlayerSlot()) && matchesTemplate(qty, s));
+            ItemQty itemQty = this.template.get(this.templateIndex);
+            ItemStack stack = this.findPlayerStack(s -> this.warehouseHelper.isUnlockedSlot(this.getCurPlayerSlot()) && matchesTemplate(itemQty, s));
             if (stack.isEmpty()) {
                 this.info("放物品但身上没有, next");
                 this.closeNext(Steps.NEXT);
@@ -324,7 +337,7 @@ public class AutoKit extends WarehouseModule {
                     this.breakStep("<成品位置>被占用");
                 } else if (this.notInOperationRange(this.finishPos)) {
                     this.closeScreen();
-                    this.gotoBtnPos(this.finishPos, "<放" + qty.getItem().getName() + ">距离不够, 尝试移动", Steps.PUT_ITEM);
+                    this.gotoBtnPos(this.finishPos, "<放" + itemQty.getItem().getName() + ">距离不够, 尝试移动", Steps.PUT_ITEM);
                 } else {
                     this.openChest(this.finishPos.getKitPos(), container -> {
                         if (this.isContainerFull()) {
@@ -333,20 +346,20 @@ public class AutoKit extends WarehouseModule {
                             ItemStack slotStack = container.getSlot(this.templateIndex).getStack();
                             if (slotStack.isEmpty()) {
                                 int slot = this.getCurPlayerSlot();
-                                if (qty.getCount() == stack.getCount()) {
+                                if (itemQty.getCount() == stack.getCount()) {
                                     InvUtils.shiftClick().slot(slot);
-                                } else if (qty.getCount() == 1) {
-                                    HeInvUtils.moveOneFromSlot(slot, this.templateIndex);
+                                } else if (itemQty.getCount() == 1) {
+                                    HeInvUtils.moveOneFromIndex(slot, this.templateIndex);
                                 } else {
-                                    HeInvUtils.moveHalfFromSlot(slot, this.templateIndex);
+                                    HeInvUtils.moveHalfFromIndex(slot, this.templateIndex);
                                 }
-                                this.info("放入[%s]x[%s]", qty.getItem().getName(), qty.getCount());
+                                this.info("放入[%s]x[%s]", itemQty.getItem().getName(), itemQty.getCount());
                                 this.setDelay();
-                            } else if (!qty.equals(new ItemQty(slotStack))) {
+                            } else if (!itemQty.equals(new ItemQty(slotStack))) {
                                 this.kitFull();
                                 return;
                             }
-                            ++this.templateIndex;
+                            this.templateIndex++;
                         }
                     });
                 }
@@ -361,8 +374,8 @@ public class AutoKit extends WarehouseModule {
         this.delayCloseNext(Steps.BREAK_KIT);
     }
 
-    private static boolean matchesTemplate(ItemQty qty, ItemStack stack) {
-        return qty.getItem().isSameItem(stack) && stack.getCount() % qty.getCount() == 0;
+    private static boolean matchesTemplate(ItemQty itemQty, ItemStack stack) {
+        return itemQty.getItem().isSameItem(stack) && stack.getCount() % itemQty.getCount() == 0;
     }
 
     private void clearKit() {
@@ -370,14 +383,5 @@ public class AutoKit extends WarehouseModule {
         this.emptyPos = null;
         this.finishPos = null;
         this.miscPos = null;
-    }
-
-    @Override
-    public void onDeactivate() {
-        super.onDeactivate();
-        this.templateIndex = 0;
-        this.currentItem = null;
-        this.currentPos = null;
-        HeInvUtils.closeCurScreen();
     }
 }

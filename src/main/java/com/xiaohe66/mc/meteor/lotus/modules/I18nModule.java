@@ -1,33 +1,9 @@
-/*
- * Decompiled with CFR 0.152.
- * 
- * Could not load the following classes:
- *  meteordevelopment.meteorclient.gui.GuiTheme
- *  meteordevelopment.meteorclient.gui.GuiThemes
- *  meteordevelopment.meteorclient.gui.widgets.WWidget
- *  meteordevelopment.meteorclient.gui.widgets.containers.WVerticalList
- *  meteordevelopment.meteorclient.gui.widgets.pressable.WButton
- *  meteordevelopment.meteorclient.pathing.PathManagers
- *  meteordevelopment.meteorclient.settings.BoolSetting$Builder
- *  meteordevelopment.meteorclient.settings.ProvidedStringSetting$Builder
- *  meteordevelopment.meteorclient.settings.Setting
- *  meteordevelopment.meteorclient.settings.SettingGroup
- *  meteordevelopment.meteorclient.settings.Settings
- *  meteordevelopment.meteorclient.systems.config.Config
- *  meteordevelopment.meteorclient.systems.hud.Hud
- *  meteordevelopment.meteorclient.systems.modules.Module
- *  meteordevelopment.meteorclient.systems.modules.Modules
- *  meteordevelopment.meteorclient.utils.PostInit
- *  meteordevelopment.meteorclient.utils.player.ChatUtils
- */
 package com.xiaohe66.mc.meteor.lotus.modules;
 
 import com.xiaohe66.mc.meteor.lotus.modules.i18n.I18nManager;
 import com.xiaohe66.mc.meteor.lotus.util.Const;
+import com.xiaohe66.mc.meteor.lotus.util.LotusUtils;
 
-import java.io.File;
-import java.io.IOException;
-import java.util.Locale;
 import meteordevelopment.meteorclient.gui.GuiTheme;
 import meteordevelopment.meteorclient.gui.GuiThemes;
 import meteordevelopment.meteorclient.gui.widgets.WWidget;
@@ -44,18 +20,17 @@ import meteordevelopment.meteorclient.systems.hud.Hud;
 import meteordevelopment.meteorclient.systems.modules.Module;
 import meteordevelopment.meteorclient.systems.modules.Modules;
 import meteordevelopment.meteorclient.utils.PostInit;
-import meteordevelopment.meteorclient.utils.player.ChatUtils;
 
 public class I18nModule extends Module {
-    private final SettingGroup sgGeneral = settings.getDefaultGroup();
-    public final Setting<String> language = sgGeneral.add(new ProvidedStringSetting.Builder()
+    private final SettingGroup sgGeneral = this.settings.getDefaultGroup();
+    public final Setting<String> language = this.sgGeneral.add(new ProvidedStringSetting.Builder()
         .name("语言")
         .description("选择要加载的语言文件，修改后自动重载")
         .defaultValue("origin")
         .supplier(I18nManager.INSTANCE::getLanguages)
         .onChanged(I18nManager.INSTANCE::applyTranslations)
         .build());
-    private final Setting<Boolean> disableCustomFont = sgGeneral.add(new BoolSetting.Builder()
+    private final Setting<Boolean> disableCustomFont = this.sgGeneral.add(new BoolSetting.Builder()
         .name("取消自定义字体")
         .description("勾选后, 在启动游戏后自动取消自定义字体")
         .defaultValue(true)
@@ -69,45 +44,29 @@ public class I18nModule extends Module {
     public static void init() {
         I18nManager.INSTANCE.init();
         Modules modules = Modules.get();
+
         for (Module module : modules.getAll()) {
             I18nManager.INSTANCE.register(module);
         }
+
         I18nManager.INSTANCE.register("config", Config.get().settings);
         I18nManager.INSTANCE.register("gui", GuiThemes.get().settings);
-        I18nManager.INSTANCE.register("hud", Hud.get().settings);
+        I18nManager.INSTANCE.register("_ud", Hud.get().settings);
         Settings settings = PathManagers.get().getSettings().get();
         I18nManager.INSTANCE.register("baritone", settings);
-        I18nModule module = (I18nModule)modules.get(I18nModule.class);
-        if (module != null && module.disableCustomFont.get()) {
+        I18nModule i18nModule = (I18nModule)modules.get(I18nModule.class);
+        if (i18nModule != null && i18nModule.disableCustomFont.get()) {
             Config.get().customFont.set(false);
         }
     }
 
     public WWidget getWidget(GuiTheme guiTheme) {
         WVerticalList list = guiTheme.verticalList();
-        WButton reloadButton = (WButton)list.add((WWidget)guiTheme.button("重新加载配置")).expandX().widget();
+        WButton reloadButton = (WButton)list.add(guiTheme.button("重新加载配置")).expandX().widget();
         reloadButton.action = () -> I18nManager.INSTANCE.applyLanguage(this.language.get());
-        WButton openFolderButton = (WButton)list.add((WWidget)guiTheme.button("打开配置文件夹")).expandX().widget();
-        openFolderButton.action = () -> {
-            try {
-                this.openFolder(I18nManager.INSTANCE.getI18nDir().toFile());
-            }
-            catch (IOException e) {
-                ChatUtils.error("打开 i18n 配置文件夹失败: " + e.getMessage(), (Object[])new Object[0]);
-            }
-        };
+        WButton openFolderButton = (WButton)list.add(guiTheme.button("打开配置文件夹")).expandX().widget();
+        openFolderButton.action = () -> LotusUtils.openFolder(I18nManager.INSTANCE.getI18nDir().toFile());
         return list;
-    }
-
-    private void openFolder(File folder) throws IOException {
-        String osName = System.getProperty("os.name").toLowerCase(Locale.ROOT);
-        if (osName.contains("win")) {
-            Runtime.getRuntime().exec(new String[]{"explorer.exe", folder.getAbsolutePath()});
-        } else if (osName.contains("mac")) {
-            Runtime.getRuntime().exec(new String[]{"open", folder.getAbsolutePath()});
-        } else {
-            Runtime.getRuntime().exec(new String[]{"xdg-open", folder.getAbsolutePath()});
-        }
     }
 
     public void onActivate() {

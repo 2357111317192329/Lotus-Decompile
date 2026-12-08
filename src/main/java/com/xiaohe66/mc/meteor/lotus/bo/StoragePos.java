@@ -1,12 +1,5 @@
-/*
- * Decompiled with CFR 0.152.
- * 
- * Could not load the following classes:
- *  net.minecraft.util.math.BlockPos
- */
 package com.xiaohe66.mc.meteor.lotus.bo;
 
-import com.xiaohe66.mc.meteor.lotus.bo.StorageItem;
 import net.minecraft.util.math.BlockPos;
 
 public class StoragePos {

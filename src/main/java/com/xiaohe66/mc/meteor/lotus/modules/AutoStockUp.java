@@ -37,6 +37,7 @@ import net.minecraft.util.hit.BlockHitResult;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Direction;
 import net.minecraft.util.math.Vec3d;
+
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -73,9 +74,8 @@ public class AutoStockUp extends WalkModule {
         this.operationCount = sgGeneral.add(new IntSetting.Builder().name("操作数").description("每次操作的物品数量").min(1).sliderMax(18).defaultValue(9).build());
         this.wholeBoxThreshold = sgGeneral.add(new IntSetting.Builder().name("整盒阈值(组)").description("当不满一盒部分超过多少组时, 备货直接拿整盒物品").defaultValue(9).min(1).sliderMax(27).build());
         this.emptyBoxMarker = sgGeneral.add(new ItemSetting.Builder().name("空盒标识").description("空盒箱子展示框上的物品").defaultValue(Items.SHULKER_BOX).build());
-        this.stockBoxMarker = sgGeneral.add(new ItemSetting.Builder().name("备货标识").description("备货箱子展示框上的物品, 取出的物品会存放这里").defaultValue(Items.GREEN_SHULKER_BOX).build());
+        this.stockBoxMarker = sgGeneral.add(new ItemSetting.Builder().name("备货标识").description("备货箱子展示框上的物品, 取出的物品会存放到这里").defaultValue(Items.GREEN_SHULKER_BOX).build());
         this.initSetting = sgGeneral.add(new BoolSetting.Builder().name("初始化").description("使用前需要先初始化，扫描所有箱子位置并统计当前激活投影的材料").defaultValue(false).onChanged(this::doInit).build());
-        this.operationCounter = 0;
         this.addStep(Steps.NEXT, this::dispatch);
         this.addStep(Steps.CHECK, this::checkPrepared);
         this.addStep(Steps.PUT_ITEM, this::putItem);
@@ -84,7 +84,7 @@ public class AutoStockUp extends WalkModule {
         this.addStep(Steps.TAKE_KIT, this::takeKit);
         this.addStep(Steps.PLACE_KIT, this::placeKit);
         this.addStep(Steps.BREAK_KIT, this::breakKit);
-        this.addStep(Steps.PLACE_EMPTY_KIT, this::placeEmptyKit);
+        this.addStep(Steps.PLACE_EMPTY_KIT2, this::placeEmptyKit);
         this.addStep(Steps.TAKE_EMPTY_KIT, this::takeEmptyKit);
     }
 
@@ -96,6 +96,105 @@ public class AutoStockUp extends WalkModule {
     @Override
     protected boolean allowQuickStop() {
         return this.step != Steps.WALKING;
+    }
+
+    private void doInit(Boolean enabled) {
+        if (Boolean.TRUE.equals(enabled)) {
+            this.initSetting.set(false);
+            if (this.mc.player != null && this.mc.world != null) {
+                this.clear();
+                this.checkCounter = 0;
+                Map<ItemBo, StoragePos> scanResult = HePosUtils.scanFramesPiston(this.scanRange.get(), 4);
+                this.mappedItemPositions.clear();
+                AutoClearUp autoClearUp = Modules.get().get(AutoClearUp.class);
+                Map<Item, ClearUpMapping> mappings = autoClearUp.getEnabledMappings();
+                for (Map.Entry<Item, ClearUpMapping> entry : mappings.entrySet()) {
+                    ClearUpMapping mapping = entry.getValue();
+                    StoragePos pos = scanResult.get(ItemBo.of(mapping.getTargetItem()));
+                    if (pos != null) {
+                        for (Item relatedItem : mapping.getRelatedItems()) {
+                            this.mappedItemPositions.put(relatedItem, pos);
+                        }
+                    }
+                }
+                this.emptyPos = scanResult.remove(ItemBo.of(this.emptyBoxMarker.get()));
+                this.stockPos = scanResult.remove(ItemBo.of(this.stockBoxMarker.get()));
+                if (this.emptyPos == null) {
+                    this.warning("未检测到<空盒>位置, 请在任意展示框放置" + this.stockBoxMarker.get().getName().getString());
+                } else if (this.stockPos == null) {
+                    this.warning("未检测到<备货>位置, 请在任意展示框放置" + this.stockBoxMarker.get().getName().getString());
+                } else {
+                    this.itemPositions.clear();
+                    for (Map.Entry<ItemBo, StoragePos> entry : scanResult.entrySet()) {
+                        ItemBo itemBo = entry.getKey();
+                        if (!mappings.containsKey(itemBo.getItem())) {
+                            this.itemPositions.put(itemBo, entry.getValue());
+                        }
+                    }
+                    if (this.itemPositions.isEmpty()) {
+                        this.warning("未检测到<物品>位置");
+                    } else {
+                        SchematicPlacement placement = DataManager.getSchematicPlacementManager().getSelectedSchematicPlacement();
+                        if (placement != null && placement.isEnabled()) {
+                            List<MaterialListEntry> materialList = this.getMaterialList(placement);
+                            if (materialList == null) {
+                                this.warning("投影世界未加载");
+                            } else {
+                                Map<ItemBo, Integer> materials = new HashMap<>();
+                                for (MaterialListEntry entry : materialList) {
+                                    ItemBo itemBo = new ItemBo(entry.getStack());
+                                    materials.merge(itemBo, entry.getCountTotal(), Integer::sum);
+                                }
+                                if (materials.isEmpty()) {
+                                    this.warning("投影<" + placement.getName() + ">没有需要的材料");
+                                } else {
+                                    this.needed.clear();
+                                    materials.entrySet().stream().sorted(Comparator.comparingInt(Map.Entry::getValue)).forEach(entry -> this.needed.put(entry.getKey(), entry.getValue()));
+                                    String materialText = this.needed.keySet().stream().map(itemBo -> !this.itemPositions.containsKey(itemBo) && !this.mappedItemPositions.containsKey(itemBo.getItem()) ? itemBo.getName() + "(缺位置)" : itemBo.getName()).collect(Collectors.joining(","));
+                                    this.info("投影材料: " + materialText);
+                                    this.info("初始化完毕！");
+                                }
+                            }
+                        } else {
+                            this.warning("没有激活的投影, 请先在投影中选中一个投影放置");
+                        }
+                    }
+                }
+            } else {
+                this.warning("玩家或世界未加载");
+            }
+        }
+    }
+
+    private List<MaterialListEntry> getMaterialList(SchematicPlacement placement) {
+        WorldSchematic schematicWorld = SchematicWorldHandler.getSchematicWorld();
+        if (schematicWorld == null) {
+            return null;
+        }
+        Object2IntOpenHashMap<BlockState> blockCounts = new Object2IntOpenHashMap<>();
+        BlockPos.Mutable mutablePos = new BlockPos.Mutable();
+        for (Box bounds : placement.getSubRegionBoxes(SubRegionPlacement.RequiredEnabled.PLACEMENT_ENABLED).values()) {
+            BlockPos pos1 = bounds.getPos1();
+            BlockPos pos2 = bounds.getPos2();
+            int minX = Math.min(pos1.getX(), pos2.getX());
+            int minY = Math.min(pos1.getY(), pos2.getY());
+            int minZ = Math.min(pos1.getZ(), pos2.getZ());
+            int maxX = Math.max(pos1.getX(), pos2.getX());
+            int maxY = Math.max(pos1.getY(), pos2.getY());
+            int maxZ = Math.max(pos1.getZ(), pos2.getZ());
+            for (int y = minY; y <= maxY; y++) {
+                for (int z = minZ; z <= maxZ; z++) {
+                    for (int x = minX; x <= maxX; x++) {
+                        mutablePos.set(x, y, z);
+                        BlockState state = schematicWorld.getBlockState(mutablePos);
+                        if (!state.isAir()) {
+                            blockCounts.addTo(state, 1);
+                        }
+                    }
+                }
+            }
+        }
+        return MaterialListUtils.getMaterialList(blockCounts, blockCounts.clone(), new Object2IntOpenHashMap<>(), this.mc.player);
     }
 
     @Override
@@ -123,105 +222,6 @@ public class AutoStockUp extends WalkModule {
         }
     }
 
-    private void doInit(Boolean enabled) {
-        if (Boolean.TRUE.equals(enabled)) {
-            this.initSetting.set(false);
-            if (this.mc.player != null && this.mc.world != null) {
-                this.clear();
-                this.checkCounter = 0;
-                Map<ItemBo, StoragePos> scanResult = HePosUtils.scanFramesPiston(this.scanRange.get(), 4);
-                this.mappedItemPositions.clear();
-                AutoClearUp autoClearUp = Modules.get().get(AutoClearUp.class);
-                Map<Item, ClearUpMapping> mappings = autoClearUp.getEnabledMappings();
-                for (Map.Entry<Item, ClearUpMapping> entry : mappings.entrySet()) {
-                    ClearUpMapping mapping = entry.getValue();
-                    StoragePos pos = scanResult.get(ItemBo.of(mapping.getTargetItem()));
-                    if (pos != null) {
-                        for (Item related : mapping.getRelatedItems()) {
-                            this.mappedItemPositions.put(related, pos);
-                        }
-                    }
-                }
-                this.emptyPos = scanResult.remove(ItemBo.of(this.emptyBoxMarker.get()));
-                this.stockPos = scanResult.remove(ItemBo.of(this.stockBoxMarker.get()));
-                if (this.emptyPos == null) {
-                    this.warning("未检测到<空盒>位置, 请在任意展示框放置" + Names.get(this.emptyBoxMarker.get()));
-                } else if (this.stockPos == null) {
-                    this.warning("未检测到<备货>位置, 请在任意展示框放置" + Names.get(this.stockBoxMarker.get()));
-                } else {
-                    this.itemPositions.clear();
-                    for (Map.Entry<ItemBo, StoragePos> entry : scanResult.entrySet()) {
-                        ItemBo itemBo = entry.getKey();
-                        if (!mappings.containsKey(itemBo.getItem())) {
-                            this.itemPositions.put(itemBo, entry.getValue());
-                        }
-                    }
-                    if (this.itemPositions.isEmpty()) {
-                        this.warning("未检测到<物品>位置");
-                    } else {
-                        SchematicPlacement placement = DataManager.getSchematicPlacementManager().getSelectedSchematicPlacement();
-                        if (placement != null && placement.isEnabled()) {
-                            List<MaterialListEntry> materialList = this.getMaterialList(placement);
-                            if (materialList == null) {
-                                this.warning("投影世界未加载");
-                            } else {
-                                HashMap<ItemBo, Integer> materials = new HashMap<>();
-                                for (MaterialListEntry entry : materialList) {
-                                    ItemBo itemBo = new ItemBo(entry.getStack());
-                                    materials.merge(itemBo, entry.getCountTotal(), Integer::sum);
-                                }
-                                if (materials.isEmpty()) {
-                                    this.warning("投影<" + placement.getName() + ">没有需要的材料");
-                                } else {
-                                    this.needed.clear();
-                                    materials.entrySet().stream().sorted(Comparator.comparingInt(Map.Entry::getValue)).forEach(e -> this.needed.put(e.getKey(), e.getValue()));
-                                    String list = this.needed.keySet().stream().map(itemBo -> !this.itemPositions.containsKey(itemBo) && !this.mappedItemPositions.containsKey(itemBo.getItem()) ? itemBo.getName() + "(缺位置)" : itemBo.getName()).collect(Collectors.joining(","));
-                                    this.info("投影材料: " + list);
-                                    this.info("初始化完毕！");
-                                }
-                            }
-                        } else {
-                            this.warning("没有激活的投影, 请先在投影中选中一个投影放置");
-                        }
-                    }
-                }
-            } else {
-                this.warning("玩家或世界未加载");
-            }
-        }
-    }
-
-    private List<MaterialListEntry> getMaterialList(SchematicPlacement placement) {
-        WorldSchematic worldSchematic = SchematicWorldHandler.getSchematicWorld();
-        if (worldSchematic == null) {
-            return null;
-        }
-        Object2IntOpenHashMap<BlockState> blockCounts = new Object2IntOpenHashMap<>();
-        BlockPos.Mutable mutable = new BlockPos.Mutable();
-        for (Box box : placement.getSubRegionBoxes(SubRegionPlacement.RequiredEnabled.PLACEMENT_ENABLED).values()) {
-            BlockPos pos1 = box.getPos1();
-            BlockPos pos2 = box.getPos2();
-            int minX = Math.min(pos1.getX(), pos2.getX());
-            int minY = Math.min(pos1.getY(), pos2.getY());
-            int minZ = Math.min(pos1.getZ(), pos2.getZ());
-            int maxX = Math.max(pos1.getX(), pos2.getX());
-            int maxY = Math.max(pos1.getY(), pos2.getY());
-            int maxZ = Math.max(pos1.getZ(), pos2.getZ());
-            for (int y = minY; y <= maxY; ++y) {
-                for (int z = minZ; z <= maxZ; ++z) {
-                    for (int x = minX; x <= maxX; ++x) {
-                        mutable.set(x, y, z);
-                        BlockState state = worldSchematic.getBlockState(mutable);
-                        if (!state.isAir()) {
-                            blockCounts.addTo(state, 1);
-                        }
-                    }
-                }
-            }
-        }
-        return MaterialListUtils.getMaterialList(blockCounts, blockCounts.clone(), new Object2IntOpenHashMap<>(), this.mc.player);
-    }
-
     private void checkPrepared() {
         if (this.checkCounter >= 2) {
             this.closeNext(Steps.NEXT);
@@ -240,9 +240,9 @@ public class AutoStockUp extends WalkModule {
                 }
             }
             this.openChest(pos, container -> {
-                HashMap<ItemBo, Integer> found = new HashMap<>();
-                for (int i = 0; i < this.getScreenMainSize(); ++i) {
-                    ItemStack stack = container.getSlot(i).getStack();
+                Map<ItemBo, Integer> found = new HashMap<>();
+                for (int slotIndex = 0; slotIndex < this.getScreenMainSize(); slotIndex++) {
+                    ItemStack stack = container.getSlot(slotIndex).getStack();
                     if (!stack.isEmpty()) {
                         if (HeItemUtils.isShulkerBox(stack.getItem())) {
                             ShulkerBoxReader reader = new ShulkerBoxReader(stack);
@@ -270,25 +270,27 @@ public class AutoStockUp extends WalkModule {
                         return false;
                     });
                 }
-                ++this.checkCounter;
+                this.checkCounter++;
                 this.delayCloseNext(Steps.CHECK);
             });
         }
     }
 
     private void dispatch() {
-        List<ItemEntity> itemEntities = this.mc.world.getEntitiesByClass(ItemEntity.class, this.mc.player.getBoundingBox().expand(5.0F), entity -> HeItemUtils.isShulkerBox(entity.getStack().getItem()));
-        if (!itemEntities.isEmpty()) {
-            BlockPos targetPos = itemEntities.getFirst().getBlockPos();
-            if (targetPos.getY() != this.mc.player.getBlockY()) {
-                BlockPos atPlayerY = new BlockPos(targetPos.getX(), this.mc.player.getBlockY(), targetPos.getZ());
-                BlockPos standable = HeBlockUtils.getCanStandPos(atPlayerY, 1);
-                if (standable != null) {
-                    targetPos = standable;
+        List<ItemEntity> items = this.mc
+            .world
+            .getEntitiesByClass(ItemEntity.class, this.mc.player.getBoundingBox().expand(5.0), item -> HeItemUtils.isShulkerBox(item.getStack().getItem()));
+        if (!items.isEmpty()) {
+            BlockPos itemPos = items.getFirst().getBlockPos();
+            if (itemPos.getY() != this.mc.player.getBlockY()) {
+                BlockPos atPlayerY = new BlockPos(itemPos.getX(), this.mc.player.getBlockY(), itemPos.getZ());
+                BlockPos standablePos = HeBlockUtils.getCanStandPos(atPlayerY, 1);
+                if (standablePos != null) {
+                    itemPos = standablePos;
                 }
             }
             this.closeScreen();
-            this.gotoTargetIfNeed(targetPos, 0, Steps.PUT_KIT, "捡kit");
+            this.gotoTargetIfNeed(itemPos, 0, Steps.PUT_KIT, "捡kit");
         } else {
             if (this.operationCounter >= this.operationCount.get()) {
                 this.operationCounter = 0;
@@ -305,39 +307,37 @@ public class AutoStockUp extends WalkModule {
             }
             if (!this.needed.isEmpty() && !this.skipped.containsAll(this.needed.keySet())) {
                 StoragePos pos = null;
-                Map.Entry<ItemBo, Integer> entry = null;
-                for (Map.Entry<ItemBo, Integer> e : this.needed.entrySet()) {
-                    this.currentItem = e.getKey();
-                    if (this.skipped.contains(this.currentItem)) {
-                        continue;
-                    }
-                    int groups = this.remainingGroups();
-                    if (groups > 0) {
-                        pos = this.itemPositions.get(this.currentItem);
-                        if (pos != null) {
-                            entry = e;
-                            break;
+                Map.Entry<ItemBo, Integer> foundEntry = null;
+                for (Map.Entry<ItemBo, Integer> entry : this.needed.entrySet()) {
+                    this.currentItem = entry.getKey();
+                    if (!this.skipped.contains(this.currentItem)) {
+                        int groups = this.remainingGroups();
+                        if (groups > 0) {
+                            pos = this.itemPositions.get(this.currentItem);
+                            if (pos == null) {
+                                pos = this.mappedItemPositions.get(this.currentItem.getItem());
+                            }
+                            if (pos != null) {
+                                foundEntry = entry;
+                                break;
+                            }
+                            this.warning("未找到<" + this.currentItem.getName() + ">的存储位置, 跳过");
+                            this.skipped.add(this.currentItem);
+                        } else {
+                            this.skipped.add(this.currentItem);
                         }
-                        pos = this.mappedItemPositions.get(this.currentItem.getItem());
-                        if (pos != null) {
-                            entry = e;
-                            break;
-                        }
-                        this.warning("未找到<" + this.currentItem.getName() + ">的存储位置, 跳过");
-                        this.skipped.add(this.currentItem);
-                    } else {
-                        this.skipped.add(this.currentItem);
                     }
                 }
-                if (entry != null) {
-                    this.phaseCounter = 0;
-                    if (pos == this.currentPos) {
-                        this.step = Steps.TAKE_ITEM;
-                    } else {
-                        this.currentPos = pos;
-                        this.closeScreen();
-                        this.gotoTargetIfNeed(pos.getBtnPos(), 0, Steps.TAKE_ITEM, "取货: " + this.currentItem.getName() + " x" + entry.getValue());
-                    }
+                if (foundEntry == null) {
+                    return;
+                }
+                this.phaseCounter = 0;
+                if (pos == this.currentPos) {
+                    this.step = Steps.TAKE_ITEM;
+                } else {
+                    this.currentPos = pos;
+                    this.closeScreen();
+                    this.gotoTargetIfNeed(pos.getBtnPos(), 0, Steps.TAKE_ITEM, "取货: " + this.currentItem.getName() + " x" + foundEntry.getValue());
                 }
             } else if (this.operationCounter > 0) {
                 this.operationCounter = this.operationCount.get();
@@ -351,7 +351,7 @@ public class AutoStockUp extends WalkModule {
     private void putItem() {
         BlockState state = this.mc.world.getBlockState(this.stockPos.getKitPos());
         if (state.isAir()) {
-            this.closeNext(Steps.PLACE_EMPTY_KIT);
+            this.closeNext(Steps.PLACE_EMPTY_KIT2);
         } else if (!(state.getBlock() instanceof ShulkerBoxBlock)) {
             this.closeScreen();
             this.breakStep("<成品位置>被占用");
@@ -437,10 +437,10 @@ public class AutoStockUp extends WalkModule {
                         this.delayCloseNext(Steps.NEXT);
                     } else {
                         InvUtils.shiftClick().slotId(this.getCurScreenSlot());
-                        Map.Entry<ItemBo, Integer> first = box.readItemQtyMap().entrySet().iterator().next();
+                        Map.Entry<ItemBo, Integer> firstEntry = box.readItemQtyMap().entrySet().iterator().next();
                         if (this.phaseCounter == 0) {
-                            this.taken.merge(this.currentItem, first.getValue(), Integer::sum);
-                            ++this.operationCounter;
+                            this.taken.merge(this.currentItem, firstEntry.getValue(), Integer::sum);
+                            this.operationCounter++;
                         } else if (this.phaseCounter == 1) {
                             this.phaseCounter = 2;
                         }
@@ -497,7 +497,7 @@ public class AutoStockUp extends WalkModule {
             this.gotoBtnPos(this.currentPos, "<取物品>距离不够, 尝试移动", Steps.TAKE_ITEM);
         } else {
             this.openChest(this.currentPos.getTakePos(), container -> {
-                ItemStack stack = this.findScreenStack(this.currentItem::isSameItem);
+                ItemStack stack = this.nextScreenStack(this.currentItem::isSameItem);
                 if (stack.isEmpty()) {
                     this.warning("缺少: %s", this.currentItem.getName());
                     this.skipped.add(this.currentItem);
@@ -505,7 +505,7 @@ public class AutoStockUp extends WalkModule {
                 } else {
                     InvUtils.shiftClick().slotId(this.getCurScreenSlot());
                     this.taken.merge(this.currentItem, stack.getCount(), Integer::sum);
-                    ++this.operationCounter;
+                    this.operationCounter++;
                     this.setDelay();
                 }
             });
@@ -520,7 +520,7 @@ public class AutoStockUp extends WalkModule {
             this.gotoBtnPos(this.currentPos, "<取物品>距离不够, 尝试移动", Steps.TAKE_ITEM);
         } else {
             this.openChest(this.currentPos.getKitPos(), container -> {
-                ItemStack stack = this.findScreenStack(this.currentItem::isSameItem);
+                ItemStack stack = this.nextScreenStack(this.currentItem::isSameItem);
                 if (stack.isEmpty()) {
                     this.info("盒子已空");
                     this.breakPos = this.currentPos;
@@ -528,7 +528,7 @@ public class AutoStockUp extends WalkModule {
                 } else {
                     InvUtils.shiftClick().slotId(this.getCurScreenSlot());
                     this.taken.merge(this.currentItem, stack.getCount(), Integer::sum);
-                    ++this.operationCounter;
+                    this.operationCounter++;
                     this.setDelay();
                 }
             });
@@ -540,10 +540,10 @@ public class AutoStockUp extends WalkModule {
             this.gotoBtnPos(this.emptyPos, "<拿空盒>距离不够, 尝试移动", Steps.TAKE_EMPTY_KIT);
         } else {
             this.openChest(this.emptyPos.getTakePos(), container -> {
-                ItemStack stack = this.findScreenStack(s -> HeItemUtils.isShulkerBox(s.getItem()) && new ShulkerBoxReader(s).isEmpty());
+                ItemStack stack = this.nextScreenStack(s -> HeItemUtils.isShulkerBox(s.getItem()) && new ShulkerBoxReader(s).isEmpty());
                 if (!stack.isEmpty()) {
                     InvUtils.shiftClick().slotId(this.getCurScreenSlot());
-                    this.delayCloseNext(Steps.PLACE_EMPTY_KIT);
+                    this.delayCloseNext(Steps.PLACE_EMPTY_KIT2);
                 } else {
                     this.breakStep("<空盒箱>缺少盒子");
                 }
@@ -562,7 +562,7 @@ public class AutoStockUp extends WalkModule {
             if (stack.isEmpty()) {
                 this.step = Steps.TAKE_EMPTY_KIT;
             } else if (this.notInOperationRange(this.stockPos)) {
-                this.gotoTarget(this.stockPos.getBtnPos(), 0, Steps.PLACE_EMPTY_KIT);
+                this.gotoTarget(this.stockPos.getBtnPos(), 0, Steps.PLACE_EMPTY_KIT2);
             } else {
                 this.info("放置空盒");
                 HeInvUtils.withItemInHand(this.getCurPlayerSlot(), () -> HeBlockUtils.clickAdjacentBlock(this.stockPos.getKitPos()));
@@ -575,8 +575,8 @@ public class AutoStockUp extends WalkModule {
         if (this.notInOperationRange(this.breakPos)) {
             this.gotoBtnPos(this.breakPos, "<挖盒子>距离不够, 尝试移动", Steps.BREAK_KIT);
         } else {
-            Vec3d center = Vec3d.ofCenter(this.breakPos.getBtnPos()).add(0.0, -0.5, 0.0);
-            BlockHitResult hitResult = new BlockHitResult(center, Direction.UP, this.breakPos.getBtnPos(), false);
+            Vec3d position = Vec3d.ofCenter(this.breakPos.getBtnPos()).add(0.0, -0.5, 0.0);
+            BlockHitResult hitResult = new BlockHitResult(position, Direction.UP, this.breakPos.getBtnPos(), false);
             PlayerInteractBlockC2SPacket packet = new PlayerInteractBlockC2SPacket(Hand.MAIN_HAND, hitResult, 0);
             this.mc.getNetworkHandler().sendPacket(packet);
             this.step = Steps.NEXT;
@@ -585,7 +585,12 @@ public class AutoStockUp extends WalkModule {
     }
 
     private boolean containsNeeded(ShulkerBoxReader box) {
-        return box.readItemQtyMap().keySet().stream().anyMatch(this.needed::containsKey);
+        for (ItemBo itemBo : box.readItemQtyMap().keySet()) {
+            if (this.needed.containsKey(itemBo)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private int remainingGroups() {

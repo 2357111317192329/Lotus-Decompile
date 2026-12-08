@@ -1,9 +1,4 @@
-/*
- * Decompiled with CFR 0.152.
- */
 package com.xiaohe66.mc.meteor.lotus.event;
-
-import com.xiaohe66.mc.meteor.lotus.event.Event;
 
 public class MoveEvent extends Event {
     private double x;

@@ -1,9 +1,3 @@
-/*
- * Decompiled with CFR 0.152.
- * 
- * Could not load the following classes:
- *  meteordevelopment.meteorclient.events.Cancellable
- */
 package com.xiaohe66.mc.meteor.lotus.event;
 
 import meteordevelopment.meteorclient.events.Cancellable;

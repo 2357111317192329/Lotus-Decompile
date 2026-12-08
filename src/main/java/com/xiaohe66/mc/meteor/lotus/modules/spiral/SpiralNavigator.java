@@ -1,10 +1,3 @@
-/*
- * Decompiled with CFR 0.152.
- * 
- * Could not load the following classes:
- *  net.minecraft.client.MinecraftClient
- *  net.minecraft.util.math.MathHelper
- */
 package com.xiaohe66.mc.meteor.lotus.modules.spiral;
 
 import com.xiaohe66.mc.meteor.lotus.modules.MosquitoCoilScan;
@@ -52,13 +45,14 @@ public class SpiralNavigator {
         double bestAngle = 0.0;
         double bestDistance = Double.MAX_VALUE;
         double angleStep = 0.5;
-        int iterations = (int)(maxAngle / angleStep) + 100;
-        for (int i = 0; i <= iterations; ++i) {
-            double angle = direction * (double)i * angleStep;
-            double squaredDistance = SpiralNavigator.squaredDistanceTo(angle, circumference, this.centerX, this.centerZ, x, z, this.clockwise);
-            if (!(squaredDistance < bestDistance)) continue;
-            bestDistance = squaredDistance;
-            bestAngle = angle;
+        int iterations = (int) (maxAngle / angleStep) + 100;
+        for (int i = 0; i <= iterations; i++) {
+            double angle = direction * i * angleStep;
+            double squaredDistance = squaredDistanceTo(angle, circumference, this.centerX, this.centerZ, x, z, this.clockwise);
+            if (squaredDistance < bestDistance) {
+                bestDistance = squaredDistance;
+                bestAngle = angle;
+            }
         }
         double[] refined = this.refineAngle(bestAngle, circumference, this.centerX, this.centerZ, x, z, this.clockwise, angleStep * 2.0, 192, 3);
         return refined[0];
@@ -72,40 +66,42 @@ public class SpiralNavigator {
         double lookahead = this.scan.lookaheadDistance.get();
         double dirAngle = clockwise ? this.currentAngle : -this.currentAngle;
         double arcLength = Math.max(0.0, circumference * dirAngle);
-        double turnRate = STEP_LENGTH / Math.max(1.0E-6, Math.sqrt(arcLength * arcLength + circumference * circumference));
-        turnRate = SpiralNavigator.clampAbs(turnRate, MIN_TURN, MAX_TURN);
+        double turnRate = 1.5 / Math.max(1.0E-6, Math.sqrt(arcLength * arcLength + circumference * circumference));
+        turnRate = clampAbs(turnRate, 1.0E-4, 0.25);
         double turn = clockwise ? turnRate : -turnRate;
-        double[] refined = this.refineAngle(this.currentAngle, circumference, this.centerX, this.centerZ, playerX, playerZ, clockwise, SEARCH_RANGE, MAX_SAMPLES, REFINE_ROUNDS);
+        double[] refined = this.refineAngle(this.currentAngle, circumference, this.centerX, this.centerZ, playerX, playerZ, clockwise, 0.8, 192, 3);
         double bestAngle = refined[0];
         double bestDistance = refined[1];
-        double maxChange = TURN_STEP * Math.abs(turn);
-        double newAngle = this.currentAngle = SpiralNavigator.clampAngle(this.currentAngle, bestAngle, maxChange, clockwise);
-        if (bestDistance <= STOP_DISTANCE) {
-            newAngle += (clockwise ? 1.0 : -1.0) * Math.abs(turn) * HALF_STEP;
+        double maxChange = 3.0 * Math.abs(turn);
+        this.currentAngle = clampAngle(this.currentAngle, bestAngle, maxChange, clockwise);
+        double total = this.currentAngle;
+        if (bestDistance <= 8.0) {
+            total += (clockwise ? 1.0 : -1.0) * Math.abs(turn) * 0.5;
         }
-        double predictedAngle = SpiralNavigator.predictAngle(newAngle, lookahead, circumference, clockwise);
-        double[] target = SpiralNavigator.spiralPoint(predictedAngle, circumference, this.centerX, this.centerZ, clockwise);
+        double predictedAngle = predictAngle(total, lookahead, circumference, clockwise);
+        double[] target = spiralPoint(predictedAngle, circumference, this.centerX, this.centerZ, clockwise);
         double targetYaw = Math.toDegrees(Math.atan2(target[1] - playerZ, target[0] - playerX)) - 90.0;
-        this.rotateYaw((float)targetYaw, this.scan.turnSensitivity.get().floatValue());
+        this.rotateYaw((float) targetYaw, this.scan.turnSensitivity.get().floatValue());
     }
 
     private void rotateYaw(float targetYaw, float maxTurn) {
         float currentYaw = this.mc.player.getYaw();
-        float deltaYaw = SpiralNavigator.wrapDegrees(targetYaw - currentYaw);
-        if (maxTurn <= 0.0f) {
+        float deltaYaw = wrapDegrees(targetYaw - currentYaw);
+        if (maxTurn <= 0.0F) {
             this.mc.player.setYaw(currentYaw + deltaYaw);
-            return;
+        } else {
+            float clampedDelta = MathHelper.clamp(deltaYaw, -maxTurn, maxTurn);
+            this.mc.player.setYaw(currentYaw + clampedDelta);
         }
-        float clampedDelta = MathHelper.clamp((float)deltaYaw, (float)(-maxTurn), (float)maxTurn);
-        this.mc.player.setYaw(currentYaw + clampedDelta);
     }
 
     private static float wrapDegrees(double degrees) {
-        float wrapped;
-        for (wrapped = (float)degrees; wrapped <= -180.0f; wrapped += 360.0f) {
+        float wrapped = (float) degrees;
+        while (wrapped <= -180.0F) {
+            wrapped += 360.0F;
         }
-        while (wrapped > 180.0f) {
-            wrapped -= 360.0f;
+        while (wrapped > 180.0F) {
+            wrapped -= 360.0F;
         }
         return wrapped;
     }
@@ -117,10 +113,10 @@ public class SpiralNavigator {
         while (distance < maxDistance && iterations++ < 4096) {
             double dirAngle = clockwise ? newAngle : -newAngle;
             double arcLength = Math.max(0.0, radius * dirAngle);
-            double turnRate = STEP_LENGTH / Math.max(1.0E-6, Math.sqrt(arcLength * arcLength + radius * radius));
-            turnRate = SpiralNavigator.clampAbs(turnRate, MIN_TURN, MAX_TURN);
+            double turnRate = 1.5 / Math.max(1.0E-6, Math.sqrt(arcLength * arcLength + radius * radius));
+            turnRate = clampAbs(turnRate, 1.0E-4, 0.25);
             double turnStep = clockwise ? turnRate : -turnRate;
-            distance += STEP_LENGTH;
+            distance++;
             newAngle += turnStep;
         }
         return newAngle;
@@ -129,35 +125,36 @@ public class SpiralNavigator {
     private double[] refineAngle(double startAngle, double radius, double centerX, double centerZ, double targetX, double targetZ, boolean clockwise, double searchRange, int samples, int refineRounds) {
         double bestAngle = startAngle;
         double bestDistance = Double.MAX_VALUE;
-        for (int i = 0; i < samples; ++i) {
-            double angle = startAngle + ((double)i / (double)(samples - 1) - 0.5) * 2.0 * searchRange;
-            double squaredDistance = SpiralNavigator.squaredDistanceTo(angle, radius, centerX, centerZ, targetX, targetZ, clockwise);
-            if (!(squaredDistance < bestDistance)) continue;
-            bestDistance = squaredDistance;
-            bestAngle = angle;
-        }
-        double lo = bestAngle - searchRange / 6.0;
-        double hi = bestAngle + searchRange / 6.0;
-        for (int i = 0; i < refineRounds; ++i) {
-            double mid1 = lo + (hi - lo) / 3.0;
-            double mid2 = hi - (hi - lo) / 3.0;
-            double dist1 = SpiralNavigator.squaredDistanceTo(mid1, radius, centerX, centerZ, targetX, targetZ, clockwise);
-            double dist2 = SpiralNavigator.squaredDistanceTo(mid2, radius, centerX, centerZ, targetX, targetZ, clockwise);
-            if (dist1 < dist2) {
-                hi = mid2;
-                bestAngle = mid1;
-                bestDistance = dist1;
-                continue;
+        for (int i = 0; i < samples; i++) {
+            double angle = startAngle + ((double) i / (samples - 1) - 0.5) * 2.0 * searchRange;
+            double squaredDistance = squaredDistanceTo(angle, radius, centerX, centerZ, targetX, targetZ, clockwise);
+            if (squaredDistance < bestDistance) {
+                bestDistance = squaredDistance;
+                bestAngle = angle;
             }
-            lo = mid1;
-            bestAngle = mid2;
-            bestDistance = dist2;
+        }
+        double low = bestAngle - searchRange / 6.0;
+        double high = bestAngle + searchRange / 6.0;
+        for (int i = 0; i < refineRounds; i++) {
+            double mid1 = low + (high - low) / 3.0;
+            double mid2 = high - (high - low) / 3.0;
+            double distance1 = squaredDistanceTo(mid1, radius, centerX, centerZ, targetX, targetZ, clockwise);
+            double distance2 = squaredDistanceTo(mid2, radius, centerX, centerZ, targetX, targetZ, clockwise);
+            if (distance1 < distance2) {
+                high = mid2;
+                bestAngle = mid1;
+                bestDistance = distance1;
+            } else {
+                low = mid1;
+                bestAngle = mid2;
+                bestDistance = distance2;
+            }
         }
         return new double[]{bestAngle, Math.sqrt(bestDistance)};
     }
 
     private static double squaredDistanceTo(double angle, double radius, double centerX, double centerZ, double targetX, double targetZ, boolean clockwise) {
-        double[] point = SpiralNavigator.spiralPoint(angle, radius, centerX, centerZ, clockwise);
+        double[] point = spiralPoint(angle, radius, centerX, centerZ, clockwise);
         double dx = point[0] - targetX;
         double dz = point[1] - targetZ;
         return dx * dx + dz * dz;
@@ -173,22 +170,23 @@ public class SpiralNavigator {
                 change = 0.0;
             }
             return current + change;
+        } else {
+            if (target > current) {
+                target = current;
+            }
+            double change = Math.min(current - target, maxChange);
+            if (change < 0.0) {
+                change = 0.0;
+            }
+            return current - change;
         }
-        if (target > current) {
-            target = current;
-        }
-        double change = Math.min(current - target, maxChange);
-        if (change < 0.0) {
-            change = 0.0;
-        }
-        return current - change;
     }
 
     public static double[] spiralPoint(double angle, double radius, double centerX, double centerZ, boolean clockwise) {
         double dirAngle = clockwise ? angle : -angle;
-        double r = Math.max(0.0, radius * dirAngle);
-        double x = centerX + r * Math.cos(angle);
-        double z = centerZ + r * Math.sin(angle);
+        double distance = Math.max(0.0, radius * dirAngle);
+        double x = centerX + distance * Math.cos(angle);
+        double z = centerZ + distance * Math.sin(angle);
         return new double[]{x, z};
     }
 

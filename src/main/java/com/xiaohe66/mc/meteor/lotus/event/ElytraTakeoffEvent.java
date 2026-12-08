@@ -1,25 +1,20 @@
-/*
- * Decompiled with CFR 0.152.
- */
 package com.xiaohe66.mc.meteor.lotus.event;
 
-import com.xiaohe66.mc.meteor.lotus.event.Event;
-
 public class ElytraTakeoffEvent extends Event {
-    private final TakeoffResult result;
+    private final ElytraTakeoffResult result;
     private final String reason;
 
-    public ElytraTakeoffEvent(TakeoffResult result) {
+    public ElytraTakeoffEvent(ElytraTakeoffResult result) {
         this(result, null);
     }
 
-    public ElytraTakeoffEvent(TakeoffResult result, String reason) {
+    public ElytraTakeoffEvent(ElytraTakeoffResult result, String reason) {
         super(Stage.Post);
         this.result = result;
         this.reason = reason;
     }
 
-    public TakeoffResult getResult() {
+    public ElytraTakeoffResult getResult() {
         return this.result;
     }
 
@@ -28,16 +23,10 @@ public class ElytraTakeoffEvent extends Event {
     }
 
     public boolean isSuccess() {
-        return this.result == TakeoffResult.SUCCESS;
+        return this.result == ElytraTakeoffResult.SUCCESS;
     }
 
     public boolean isFailed() {
-        return this.result == TakeoffResult.FAILED;
-    }
-
-    public enum TakeoffResult {
-        SUCCESS,
-        FAILED;
+        return this.result == ElytraTakeoffResult.FAILED;
     }
 }
-

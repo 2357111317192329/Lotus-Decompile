@@ -1,18 +1,4 @@
-/*
- * Decompiled with CFR 0.152.
- * 
- * Could not load the following classes:
- *  meteordevelopment.meteorclient.utils.misc.ISerializable
- *  net.minecraft.item.Item
- *  net.minecraft.item.Items
- *  net.minecraft.nbt.NbtCompound
- *  net.minecraft.nbt.NbtList
- *  net.minecraft.nbt.NbtElement
- *  net.minecraft.util.Identifier
- *  net.minecraft.registry.Registries
- */
 package com.xiaohe66.mc.meteor.lotus.modules.clearup;
-
 
 import java.util.Collection;
 import java.util.HashSet;
@@ -26,6 +12,9 @@ import net.minecraft.nbt.NbtList;
 import net.minecraft.registry.Registries;
 import net.minecraft.util.Identifier;
 
+/**
+ * 散装物品整理映射：目标物品 -> 忽略整理的关联物品集合。
+ */
 public class ClearUpMapping implements ISerializable<ClearUpMapping> {
     private Item targetItem;
     private Set<Item> relatedItems;
@@ -33,12 +22,12 @@ public class ClearUpMapping implements ISerializable<ClearUpMapping> {
 
     public ClearUpMapping(Item targetItem, Collection<Item> relatedItems, boolean enabled) {
         this.targetItem = targetItem;
-        this.relatedItems = new HashSet<Item>(relatedItems);
+        this.relatedItems = new HashSet<>(relatedItems);
         this.enabled = enabled;
     }
 
     public ClearUpMapping() {
-        this(Items.AIR, new HashSet<Item>(), true);
+        this(Items.AIR, new HashSet<>(), true);
     }
 
     public Item getTargetItem() {
@@ -54,7 +43,7 @@ public class ClearUpMapping implements ISerializable<ClearUpMapping> {
     }
 
     public void setRelatedItems(Collection<Item> relatedItems) {
-        this.relatedItems = new HashSet<Item>(relatedItems);
+        this.relatedItems = new HashSet<>(relatedItems);
     }
 
     public boolean isEnabled() {
@@ -65,33 +54,42 @@ public class ClearUpMapping implements ISerializable<ClearUpMapping> {
         this.enabled = enabled;
     }
 
+    @Override
     public NbtCompound toTag() {
-        NbtCompound tag = new NbtCompound();
-        tag.putString("targetItem", Registries.ITEM.getId(this.targetItem).toString());
-        NbtList list = new NbtList();
-        for (Item item : this.relatedItems) {
-            NbtCompound itemTag = new NbtCompound();
-            itemTag.putString("id", Registries.ITEM.getId(item).toString());
-            list.add(itemTag);
+        NbtCompound nbt = new NbtCompound();
+        nbt.putString("targetItem", Registries.ITEM.getId(this.targetItem).toString());
+        NbtList relatedList = new NbtList();
+        for (Item relatedItem : this.relatedItems) {
+            NbtCompound element = new NbtCompound();
+            element.putString("id", Registries.ITEM.getId(relatedItem).toString());
+            relatedList.add(element);
         }
-        tag.put("relatedItems", (NbtElement)list);
-        tag.putBoolean("enabled", this.enabled);
-        return tag;
+        nbt.put("relatedItems", relatedList);
+        nbt.putBoolean("enabled", this.enabled);
+        return nbt;
     }
 
-    public ClearUpMapping fromTag(NbtCompound tag) {
-        Identifier id = Identifier.tryParse((String)tag.getString("targetItem", ""));
-        this.targetItem = id != null ? (Item)Registries.ITEM.get(id) : Items.AIR;
-        this.relatedItems = new HashSet<Item>();
-        NbtList list = tag.getListOrEmpty("relatedItems");
-        for (NbtElement e : list) {
-            NbtCompound itemTag;
-            Identifier itemId;
-            if (e.getType() != 10 || (itemId = Identifier.tryParse((String)(itemTag = (NbtCompound)e).getString("id", ""))) == null) continue;
-            this.relatedItems.add((Item)Registries.ITEM.get(itemId));
+    /**
+     * 从 nbt 载入映射内容（{@link #fromTag(NbtCompound)} 的实现）。
+     */
+    public ClearUpMapping loadFromTag(NbtCompound nbt) {
+        Identifier targetId = Identifier.tryParse(nbt.getString("targetItem", ""));
+        this.targetItem = targetId != null ? Registries.ITEM.get(targetId) : Items.AIR;
+        this.relatedItems = new HashSet<>();
+        for (NbtElement element : nbt.getListOrEmpty("relatedItems")) {
+            if (element instanceof NbtCompound elementCompound) {
+                Identifier relatedId = Identifier.tryParse(elementCompound.getString("id", ""));
+                if (relatedId != null) {
+                    this.relatedItems.add(Registries.ITEM.get(relatedId));
+                }
+            }
         }
-        this.enabled = tag.getBoolean("enabled", true);
+        this.enabled = nbt.getBoolean("enabled", true);
         return this;
     }
-}
 
+    @Override
+    public ClearUpMapping fromTag(NbtCompound nbt) {
+        return this.loadFromTag(nbt);
+    }
+}

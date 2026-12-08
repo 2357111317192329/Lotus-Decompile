@@ -1,13 +1,4 @@
-/*
- * Decompiled with CFR 0.152.
- * 
- * Could not load the following classes:
- *  meteordevelopment.meteorclient.gui.GuiTheme
- *  meteordevelopment.meteorclient.gui.WindowScreen
- */
 package com.xiaohe66.mc.meteor.lotus.modules.redstone;
-
-import com.xiaohe66.mc.meteor.lotus.modules.redstone.SphereConfig;
 
 import meteordevelopment.meteorclient.gui.GuiTheme;
 import meteordevelopment.meteorclient.gui.WindowScreen;

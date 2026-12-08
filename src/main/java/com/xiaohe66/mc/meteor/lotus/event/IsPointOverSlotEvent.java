@@ -1,14 +1,17 @@
 package com.xiaohe66.mc.meteor.lotus.event;
 
-import meteordevelopment.meteorclient.events.Cancellable;
 import net.minecraft.screen.slot.Slot;
 
-public class IsPointOverSlotEvent extends Cancellable {
+public class IsPointOverSlotEvent extends Event {
     private static final IsPointOverSlotEvent INSTANCE = new IsPointOverSlotEvent();
     private Slot slot;
     private double mouseX;
     private double mouseY;
     private boolean result;
+
+    public IsPointOverSlotEvent() {
+        super(Stage.Pre);
+    }
 
     public static IsPointOverSlotEvent get(Slot slot, double mouseX, double mouseY) {
         INSTANCE.setCancelled(false);

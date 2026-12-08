@@ -1,11 +1,3 @@
-/*
- * Decompiled with CFR 0.152.
- * 
- * Could not load the following classes:
- *  meteordevelopment.meteorclient.utils.misc.Names
- *  net.minecraft.enchantment.Enchantment
- *  net.minecraft.registry.RegistryKey
- */
 package com.xiaohe66.mc.meteor.lotus.util.enchantment.impl;
 
 import com.xiaohe66.mc.meteor.lotus.util.EnchantmentUtils;
@@ -14,8 +6,7 @@ import meteordevelopment.meteorclient.utils.misc.Names;
 import net.minecraft.enchantment.Enchantment;
 import net.minecraft.registry.RegistryKey;
 
-public class EnchantmentBookNode
-implements EnchantmentNode {
+public class EnchantmentBookNode implements EnchantmentNode {
     private final RegistryKey<Enchantment> registryKey;
     private final int cost;
 
@@ -43,6 +34,7 @@ implements EnchantmentNode {
         return this.registryKey;
     }
 
+    @Override
     public String toString() {
         return Names.get(this.registryKey);
     }

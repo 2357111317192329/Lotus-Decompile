@@ -1,11 +1,3 @@
-/*
- * Decompiled with CFR 0.152.
- * 
- * Could not load the following classes:
- *  meteordevelopment.meteorclient.utils.misc.Names
- *  net.minecraft.item.ItemStack
- *  net.minecraft.component.DataComponentTypes
- */
 package com.xiaohe66.mc.meteor.lotus.util.enchantment.impl;
 
 import com.xiaohe66.mc.meteor.lotus.util.enchantment.EnchantmentNode;
@@ -13,8 +5,7 @@ import meteordevelopment.meteorclient.utils.misc.Names;
 import net.minecraft.component.DataComponentTypes;
 import net.minecraft.item.ItemStack;
 
-public class EnchantmentEquipNode
-implements EnchantmentNode {
+public class EnchantmentEquipNode implements EnchantmentNode {
     private final ItemStack itemStack;
 
     public EnchantmentEquipNode(ItemStack itemStack) {
@@ -36,6 +27,7 @@ implements EnchantmentNode {
         return 0;
     }
 
+    @Override
     public String toString() {
         return Names.get(this.itemStack) + "(" + this.getRepairCost() + ")";
     }

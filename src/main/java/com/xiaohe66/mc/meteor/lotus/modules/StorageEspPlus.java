@@ -1,25 +1,3 @@
-/*
- * Decompiled with CFR 0.152.
- * 
- * Could not load the following classes:
- *  com.google.common.cache.Cache
- *  com.google.common.cache.CacheBuilder
- *  meteordevelopment.meteorclient.MeteorClient
- *  meteordevelopment.meteorclient.settings.BlockListSetting$Builder
- *  meteordevelopment.meteorclient.settings.BoolSetting$Builder
- *  meteordevelopment.meteorclient.settings.IntSetting$Builder
- *  meteordevelopment.meteorclient.settings.Setting
- *  meteordevelopment.meteorclient.settings.SettingGroup
- *  meteordevelopment.meteorclient.systems.modules.Module
- *  meteordevelopment.orbit.EventHandler
- *  net.minecraft.item.Item
- *  net.minecraft.item.Items
- *  net.minecraft.block.Blocks
- *  net.minecraft.block.Block
- *  net.minecraft.util.math.BlockPos
- *  net.minecraft.block.entity.BlockEntity
- *  net.minecraft.block.BlockState
- */
 package com.xiaohe66.mc.meteor.lotus.modules;
 
 import com.google.common.cache.Cache;
@@ -27,7 +5,6 @@ import com.google.common.cache.CacheBuilder;
 import com.xiaohe66.mc.meteor.lotus.event.StorageEspLineEvent;
 import com.xiaohe66.mc.meteor.lotus.event.StorageFinderEvent;
 import com.xiaohe66.mc.meteor.lotus.util.Const;
-
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ExecutionException;
@@ -50,7 +27,11 @@ import net.minecraft.item.Items;
 import net.minecraft.util.math.BlockPos;
 
 public class StorageEspPlus extends Module {
-    private static final Cache<String, Boolean> storageStatusCache = CacheBuilder.newBuilder().maximumSize(1024L).expireAfterWrite(5L, TimeUnit.SECONDS).expireAfterAccess(5L, TimeUnit.SECONDS).build();
+    private static final Cache<String, Boolean> storageStatusCache = CacheBuilder.newBuilder()
+        .maximumSize(1024L)
+        .expireAfterWrite(5L, TimeUnit.SECONDS)
+        .expireAfterAccess(5L, TimeUnit.SECONDS)
+        .build();
     private final SettingGroup sgGeneral = settings.getDefaultGroup();
     public final Setting<Boolean> storageEspEnable = sgGeneral.add(new BoolSetting.Builder()
         .name("存储透视增强")
@@ -110,11 +91,11 @@ public class StorageEspPlus extends Module {
     private boolean testInStructure(BlockEntity blockEntity) {
         BlockPos originPos = blockEntity.getPos();
         String cacheKey = originPos.getX() + "_" + originPos.getY() + "_" + originPos.getZ();
+
         try {
             return storageStatusCache.get(cacheKey, () -> this.doTestInStructure(blockEntity));
-        }
-        catch (ExecutionException executionException) {
-            executionException.printStackTrace();
+        } catch (ExecutionException exception) {
+            exception.printStackTrace();
             return false;
         }
     }
@@ -132,22 +113,22 @@ public class StorageEspPlus extends Module {
         int maxY = originPos.getY() + range;
         int minZ = originPos.getZ() - range;
         int maxZ = originPos.getZ() + range;
-        for (int x = minX; x <= maxX; ++x) {
-            for (int y = minY; y <= maxY; ++y) {
-                for (int z = minZ; z <= maxZ; ++z) {
+
+        for (int x = minX; x <= maxX; x++) {
+            for (int y = minY; y <= maxY; y++) {
+                for (int z = minZ; z <= maxZ; z++) {
                     BlockPos blockPos = new BlockPos(x, y, z);
                     BlockState blockState = MeteorClient.mc.world.getBlockState(blockPos);
                     Item item = blockState.getBlock().asItem();
                     if (item == Items.CHEST || item == Items.TRAPPED_CHEST || item == Items.HOPPER) {
-                        ++storageCount;
-                        continue;
+                        storageCount++;
+                    } else if (excludeItemSet.contains(item)) {
+                        excludeCount++;
                     }
-                    if (!excludeItemSet.contains(item)) continue;
-                    ++excludeCount;
                 }
             }
         }
+
         return storageCount < this.storageQty.get() && excludeCount >= this.excludeValue.get();
     }
 }
-

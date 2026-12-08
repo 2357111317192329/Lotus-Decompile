@@ -1,20 +1,4 @@
-/*
- * Decompiled with CFR 0.152.
- * 
- * Could not load the following classes:
- *  meteordevelopment.meteorclient.settings.BlockPosSetting$Builder
- *  meteordevelopment.meteorclient.settings.BoolSetting$Builder
- *  meteordevelopment.meteorclient.settings.ColorSetting$Builder
- *  meteordevelopment.meteorclient.settings.IntSetting$Builder
- *  meteordevelopment.meteorclient.settings.Setting
- *  meteordevelopment.meteorclient.settings.SettingGroup
- *  meteordevelopment.meteorclient.settings.Settings
- *  meteordevelopment.meteorclient.settings.StringSetting$Builder
- *  meteordevelopment.meteorclient.utils.render.color.SettingColor
- *  net.minecraft.util.math.BlockPos
- */
 package com.xiaohe66.mc.meteor.lotus.modules.redstone;
-
 
 import meteordevelopment.meteorclient.settings.BlockPosSetting;
 import meteordevelopment.meteorclient.settings.BoolSetting;

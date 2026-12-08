@@ -1,10 +1,4 @@
-/*
- * Decompiled with CFR 0.152.
- */
 package com.xiaohe66.mc.meteor.lotus.modules.step;
-
-import com.xiaohe66.mc.meteor.lotus.modules.step.Step;
-
 
 public class Steps {
     public static final Step NONE = new Step("NONE");
@@ -35,6 +29,7 @@ public class Steps {
     public static final Step PICK_UP_ITEM = new Step("PICK_UP_ITEM");
     public static final Step TAKE_EMPTY_KIT = new Step("TAKE_EMPTY_KIT");
     public static final Step PLACE_EMPTY_KIT = new Step("PLACE_EMPTY_KIT");
+    public static final Step PLACE_EMPTY_KIT2 = new Step("PLACE_EMPTY_KIT");
     public static final Step PUT_EMPTY_KIT = new Step("PUT_EMPTY_KIT");
     public static final Step OPEN_TRADE = new Step("OPEN_TRADE");
     public static final Step EXECUTE_TRADE = new Step("EXECUTE_TRADE");
@@ -65,11 +60,4 @@ public class Steps {
     public static final Step LOCK = new Step("LOCK");
     public static final Step PUT = new Step("PUT");
     public static final Step SORT = new Step("SORT");
-    public static final Step RESTOCK = new Step("RESTOCK");
-    public static final Step PREPARE = new Step("PREPARE");
-    public static final Step INITIAL = new Step("INITIAL");
-    public static final Step MOVEMENT = new Step("MOVEMENT");
-    public static final Step PLACING = new Step("PLACING");
-    public static final Step WAITING = new Step("WAITING");
 }
-

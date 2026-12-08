@@ -1,9 +1,5 @@
-/*
- * Decompiled with CFR 0.152.
- */
 package com.xiaohe66.mc.meteor.lotus.bo;
 
-import com.xiaohe66.mc.meteor.lotus.bo.ItemBo;
 import java.util.Objects;
 import net.minecraft.item.ItemStack;
 
@@ -37,12 +33,13 @@ public class ItemQty {
     }
 
     @Override
-    public boolean equals(Object o) {
-        if (o != null && this.getClass() == o.getClass()) {
-            ItemQty itemQty = (ItemQty) o;
+    public boolean equals(Object other) {
+        if (other != null && this.getClass() == other.getClass()) {
+            ItemQty itemQty = (ItemQty)other;
             return this.count == itemQty.count && Objects.equals(this.item, itemQty.item);
+        } else {
+            return false;
         }
-        return false;
     }
 
     @Override
@@ -51,4 +48,3 @@ public class ItemQty {
         return 31 * result + this.count;
     }
 }
-

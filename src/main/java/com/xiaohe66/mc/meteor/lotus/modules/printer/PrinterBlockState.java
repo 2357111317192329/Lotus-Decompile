@@ -1,26 +1,17 @@
-/*
- * Decompiled with CFR 0.152.
- * 
- * Could not load the following classes:
- *  net.minecraft.util.math.BlockPos
- *  net.minecraft.util.math.Direction
- *  net.minecraft.block.BlockState
- */
 package com.xiaohe66.mc.meteor.lotus.modules.printer;
 
-import com.xiaohe66.mc.meteor.lotus.modules.printer.BlockPosWarp;
 import java.util.List;
 import net.minecraft.block.BlockState;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Direction;
 
-public class PlaceBlockHelper extends BlockPosWarp {
+public class PrinterBlockState extends BlockPosWarp {
     private List<BlockState> candidateStates;
     private BlockState targetState;
     private boolean requiresSneaking;
     private Direction clickDirection;
 
-    public PlaceBlockHelper(BlockPos blockPos, double distance) {
+    public PrinterBlockState(BlockPos blockPos, double distance) {
         super(blockPos, distance);
     }
 

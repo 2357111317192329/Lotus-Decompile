@@ -1,13 +1,5 @@
-/*
- * Decompiled with CFR 0.152.
- * 
- * Could not load the following classes:
- *  net.minecraft.client.font.TextRenderer
- *  net.minecraft.client.gui.DrawContext
- */
 package com.xiaohe66.mc.meteor.lotus.event;
 
-import com.xiaohe66.mc.meteor.lotus.event.Event;
 import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gui.DrawContext;
 

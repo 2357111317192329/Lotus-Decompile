@@ -1,24 +1,3 @@
-/*
- * Decompiled with CFR 0.152.
- * 
- * Could not load the following classes:
- *  meteordevelopment.meteorclient.renderer.MeshBuilder
- *  meteordevelopment.meteorclient.renderer.MeshRenderer
- *  meteordevelopment.meteorclient.renderer.MeteorRenderPipelines
- *  meteordevelopment.meteorclient.renderer.text.CustomTextRenderer
- *  meteordevelopment.meteorclient.renderer.text.Font
- *  meteordevelopment.meteorclient.renderer.text.FontFace
- *  meteordevelopment.meteorclient.utils.render.color.Color
- *  net.minecraft.client.MinecraftClient
- *  org.spongepowered.asm.mixin.Final
- *  org.spongepowered.asm.mixin.Mixin
- *  org.spongepowered.asm.mixin.Overwrite
- *  org.spongepowered.asm.mixin.Shadow
- *  org.spongepowered.asm.mixin.Unique
- *  org.spongepowered.asm.mixin.injection.At
- *  org.spongepowered.asm.mixin.injection.Inject
- *  org.spongepowered.asm.mixin.injection.callback.CallbackInfo
- */
 package com.xiaohe66.mc.meteor.lotus.mixin;
 
 import com.xiaohe66.mc.meteor.lotus.util.FontFix;
@@ -41,7 +20,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-@Mixin(value={CustomTextRenderer.class}, remap=false)
+@Mixin(value = CustomTextRenderer.class, remap = false)
 public abstract class CustomTextRendererMixin {
     @Shadow
     @Final
@@ -62,11 +41,12 @@ public abstract class CustomTextRendererMixin {
     @Unique
     private FontFix lotus$fixedFont;
 
-    @Inject(method={"<init>"}, at={@At(value="RETURN")})
+    @Inject(method = "<init>", at = @At("RETURN"))
     public void onInit(FontFace fontFace, CallbackInfo ci) throws IOException {
         ByteBuffer fontBuffer = fontFace.readToDirectByteBuffer();
-        for (int i = 0; i < this.lotus$fixedFonts.length; ++i) {
-            this.lotus$fixedFonts[i] = new FontFix(fontBuffer, (int)Math.round(27.0 * ((double)i * 0.5 + 1.0)));
+
+        for (int i = 0; i < this.lotus$fixedFonts.length; i++) {
+            this.lotus$fixedFonts[i] = new FontFix(fontBuffer, (int)Math.round(27.0 * (i * 0.5 + 1.0)));
         }
     }
 
@@ -75,14 +55,15 @@ public abstract class CustomTextRendererMixin {
         if (text.isEmpty()) {
             return 0.0;
         }
+
         FontFix font = this.building ? this.lotus$fixedFont : this.lotus$fixedFonts[0];
-        return (font.getWidth(text, count) + (double)(shadow ? 1 : 0)) * this.scale / 1.5;
+        return (font.getWidth(text, count) + (shadow ? 1 : 0)) * this.scale / 1.5;
     }
 
     @Overwrite
     public double getHeight(boolean shadow) {
         FontFix font = this.building ? this.lotus$fixedFont : this.lotus$fixedFonts[0];
-        return (double)(font.getFontSize() + 1 + (shadow ? 1 : 0)) * this.scale / 1.5;
+        return (font.getFontSize() + 1 + (shadow ? 1 : 0)) * this.scale / 1.5;
     }
 
     @Overwrite
@@ -90,19 +71,35 @@ public abstract class CustomTextRendererMixin {
         if (this.building) {
             throw new RuntimeException("CustomTextRenderer.begin() called twice");
         }
+
         if (!scaleOnly) {
             this.mesh.begin();
         }
+
         if (maxSize) {
             this.lotus$fixedFont = this.lotus$fixedFonts[this.lotus$fixedFonts.length - 1];
         } else {
             double roundedScale = Math.floor(scale * 10.0) / 10.0;
-            int index = roundedScale >= 3.0 ? 5 : (roundedScale >= 2.5 ? 4 : (roundedScale >= 2.0 ? 3 : (roundedScale >= 1.5 ? 2 : 1)));
+            int index;
+
+            if (roundedScale >= 3.0) {
+                index = 5;
+            } else if (roundedScale >= 2.5) {
+                index = 4;
+            } else if (roundedScale >= 2.0) {
+                index = 3;
+            } else if (roundedScale >= 1.5) {
+                index = 2;
+            } else {
+                index = 1;
+            }
+
             this.lotus$fixedFont = this.lotus$fixedFonts[index - 1];
         }
+
         this.building = true;
         this.scaleOnly = scaleOnly;
-        this.fontScale = (double)this.lotus$fixedFont.getFontSize() / 27.0;
+        this.fontScale = this.lotus$fixedFont.getFontSize() / 27.0;
         this.scale = 1.0 + (scale - this.fontScale) / this.fontScale;
     }
 
@@ -111,45 +108,66 @@ public abstract class CustomTextRendererMixin {
         if (!this.building) {
             throw new RuntimeException("CustomTextRenderer.end() called without calling begin()");
         }
+
         if (!this.scaleOnly) {
             this.mesh.end();
-            MeshRenderer.begin().attachments(MinecraftClient.getInstance().getFramebuffer()).pipeline(MeteorRenderPipelines.UI_TEXT).mesh(this.mesh).sampler("u_Texture", this.lotus$fixedFont.texture.getGlTextureView(), this.lotus$fixedFont.texture.getSampler()).end();
+            MeshRenderer.begin()
+                .attachments(MinecraftClient.getInstance().getFramebuffer())
+                .pipeline(MeteorRenderPipelines.UI_TEXT)
+                .mesh(this.mesh)
+                .sampler("u_Texture", this.lotus$fixedFont.texture.getGlTextureView(), this.lotus$fixedFont.texture.getSampler())
+                .end();
         }
+
         this.building = false;
         this.scale = 1.0;
     }
 
     @Overwrite
     public double render(String text, double x, double y, Color color, boolean shadow) {
-        double x2;
         boolean wasBuilding = this.building;
         if (!wasBuilding) {
             this.begin(1.0, false, false);
         }
+
+        double width;
         if (shadow) {
             int shadowAlpha = CustomTextRenderer.SHADOW_COLOR.a;
-            CustomTextRenderer.SHADOW_COLOR.a = (int)((double)color.a / 255.0 * (double)shadowAlpha);
-            x2 = this.lotus$fixedFont.render(this.mesh, text, x + this.fontScale * this.scale / 1.5, y + this.fontScale * this.scale / 1.5, CustomTextRenderer.SHADOW_COLOR, this.scale / 1.5);
+            CustomTextRenderer.SHADOW_COLOR.a = (int)(color.a / 255.0 * shadowAlpha);
+            width = this.lotus$fixedFont
+                .render(
+                    this.mesh,
+                    text,
+                    x + this.fontScale * this.scale / 1.5,
+                    y + this.fontScale * this.scale / 1.5,
+                    CustomTextRenderer.SHADOW_COLOR,
+                    this.scale / 1.5
+                );
             this.lotus$fixedFont.render(this.mesh, text, x, y, color, this.scale / 1.5);
             CustomTextRenderer.SHADOW_COLOR.a = shadowAlpha;
         } else {
-            x2 = this.lotus$fixedFont.render(this.mesh, text, x, y, color, this.scale / 1.5);
+            width = this.lotus$fixedFont.render(this.mesh, text, x, y, color, this.scale / 1.5);
         }
+
         if (!wasBuilding) {
             this.end();
         }
-        return x2;
+
+        return width;
     }
 
     @Overwrite
     public void destroy() {
         for (Font font : this.fonts) {
-            if (font == null) continue;
-            font.texture.close();
+            if (font != null) {
+                font.texture.close();
+            }
         }
+
         for (FontFix fixedFont : this.lotus$fixedFonts) {
-            if (fixedFont == null) continue;
-            fixedFont.texture.close();
+            if (fixedFont != null) {
+                fixedFont.texture.close();
+            }
         }
     }
 }

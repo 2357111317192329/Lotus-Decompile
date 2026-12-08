@@ -3,42 +3,55 @@ package com.xiaohe66.mc.meteor.lotus.util;
 import com.xiaohe66.mc.meteor.lotus.bo.ItemBo;
 import com.xiaohe66.mc.meteor.lotus.bo.StoragePos;
 import com.xiaohe66.mc.meteor.lotus.modules.clearup.ClearUpMapping;
-import meteordevelopment.meteorclient.MeteorClient;
-import meteordevelopment.meteorclient.utils.player.ChatUtils;
-import net.minecraft.item.Item;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
+import meteordevelopment.meteorclient.MeteorClient;
+import meteordevelopment.meteorclient.utils.player.ChatUtils;
+import net.minecraft.item.Item;
+import net.minecraft.util.math.Vec3d;
 
 public class WarehouseHelper {
     private Set<Integer> lockedSlots = Collections.emptySet();
+
     private Map<Item, ClearUpMapping> mappings;
+
     private Map<ItemBo, StoragePos> allPositions;
+
     private final Map<ItemBo, StoragePos> mappedPositions = new HashMap<>();
+
     private final Map<Item, Item> mappingItems = new HashMap<>();
+
     private final Map<ItemBo, StoragePos> unmappedPositions = new HashMap<>();
+
     private final Map<Item, StoragePos> mappedItemPositions = new HashMap<>();
 
     public void init(int range, Map<Item, ClearUpMapping> mappings) {
         this.mappings = mappings;
         Map<ItemBo, StoragePos> scanResult = HePosUtils.scanFrames(range, 4);
         this.mappedPositions.clear();
+
         for (Map.Entry<ItemBo, StoragePos> entry : scanResult.entrySet()) {
             ItemBo itemBo = entry.getKey();
+
             if (HeItemUtils.isShulkerBox(itemBo.getItem())) {
                 this.mappedPositions.put(itemBo, entry.getValue());
             }
         }
+
         for (ItemBo itemBo : this.mappedPositions.keySet()) {
             scanResult.remove(itemBo);
         }
+
         this.mappedItemPositions.clear();
         this.mappingItems.clear();
+
         for (ClearUpMapping mapping : mappings.values()) {
             if (mapping.isEnabled()) {
                 StoragePos pos = scanResult.get(ItemBo.of(mapping.getTargetItem()));
+
                 if (pos != null) {
                     for (Item related : mapping.getRelatedItems()) {
                         this.mappedItemPositions.put(related, pos);
@@ -47,50 +60,60 @@ public class WarehouseHelper {
                 }
             }
         }
+
         this.unmappedPositions.clear();
+
         for (Map.Entry<ItemBo, StoragePos> entry : scanResult.entrySet()) {
             ItemBo itemBo = entry.getKey();
+
             if (!mappings.containsKey(itemBo.getItem())) {
                 this.unmappedPositions.put(itemBo, entry.getValue());
             }
         }
+
         this.allPositions = scanResult;
         this.lockedSlots = LotusUtils.getLockedSlots();
     }
 
-    /** Find the nearest unmapped position whose item is in the given set. */
     public ItemBo findNearestUnmapped(Set<ItemBo> itemBos) {
-        var playerPos = MeteorClient.mc.player.getEntityPos();
+        Vec3d playerPos = MeteorClient.mc.player.getEntityPos();
         double minDistance = Double.MAX_VALUE;
         ItemBo nearest = null;
+
         for (ItemBo itemBo : itemBos) {
             StoragePos pos = this.unmappedPositions.get(itemBo);
+
             if (pos != null) {
                 double distance = playerPos.distanceTo(pos.getBtnPos().toCenterPos());
+
                 if (distance < minDistance) {
                     minDistance = distance;
                     nearest = itemBo;
                 }
             }
         }
+
         return nearest;
     }
 
-    /** Find the nearest mapped position whose related item is in the given set. */
     public ItemBo findNearestMapped(Set<ItemBo> itemBos) {
-        var playerPos = MeteorClient.mc.player.getEntityPos();
+        Vec3d playerPos = MeteorClient.mc.player.getEntityPos();
         double minDistance = Double.MAX_VALUE;
         ItemBo nearest = null;
+
         for (ItemBo itemBo : itemBos) {
             StoragePos pos = this.mappedItemPositions.get(itemBo.getItem());
+
             if (pos != null) {
                 double distance = playerPos.distanceTo(pos.getBtnPos().toCenterPos());
+
                 if (distance < minDistance) {
                     minDistance = distance;
                     nearest = itemBo;
                 }
             }
         }
+
         return nearest;
     }
 

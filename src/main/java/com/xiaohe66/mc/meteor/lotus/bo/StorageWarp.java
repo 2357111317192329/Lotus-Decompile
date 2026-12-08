@@ -1,15 +1,7 @@
-/*
- * Decompiled with CFR 0.152.
- * 
- * Could not load the following classes:
- *  net.minecraft.item.Item
- *  net.minecraft.item.ItemStack
- */
 package com.xiaohe66.mc.meteor.lotus.bo;
 
 import com.xiaohe66.mc.meteor.lotus.util.HeItemUtils;
 import com.xiaohe66.mc.meteor.lotus.util.ShulkerBoxReader;
-import com.xiaohe66.mc.meteor.lotus.bo.ItemBo;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -21,7 +13,7 @@ import net.minecraft.item.ItemStack;
 public class StorageWarp {
     private final ItemStack[] stacks;
     private final ShulkerBoxReader[] readers;
-    private final Set<ItemBo> items = new HashSet<ItemBo>();
+    private final Set<ItemBo> items = new HashSet<>();
     private Map<ItemBo, Integer> itemCounts;
     private Map<Item, Map<ItemBo, ItemStack>> shulkerStacks;
     private ItemBo bestItem;
@@ -32,48 +24,56 @@ public class StorageWarp {
         this.readers = new ShulkerBoxReader[stacks.length];
     }
 
-    public int getSize() {
-        return this.stacks.length;
-    }
-
     public ItemStack getStack(int index) {
         return this.stacks[index];
+    }
+
+    public int getSize() {
+        return this.stacks.length;
     }
 
     public ItemStack getStack() {
         if (this.cachedStack != null) {
             return this.cachedStack;
-        }
-        ItemBo itemBo = this.getBestItem();
-        ItemStack itemStack = ItemStack.EMPTY;
-        Item item = itemBo.getItem();
-        if (HeItemUtils.isShulkerBox(item)) {
-            this.initShulkerBoxes();
-            Map<ItemBo, ItemStack> map = this.shulkerStacks.get(item);
-            double bestRatio = 0.0;
-            Map.Entry<ItemBo, ItemStack> entry = null;
-            for (Map.Entry<ItemBo, ItemStack> entry2 : map.entrySet()) {
-                double ratio = (double)entry2.getValue().getCount() * 1.0 / (double)entry2.getKey().getItem().getMaxCount();
-                if (!(ratio > bestRatio)) continue;
-                bestRatio = ratio;
-                entry = entry2;
-            }
-            if (entry != null) {
-                itemStack = (ItemStack)entry.getValue();
-            }
         } else {
-            for (ItemStack itemStack2 : this.stacks) {
-                ItemBo candidate;
-                if (itemStack2.isEmpty() || !itemBo.equals(candidate = new ItemBo(itemStack2))) continue;
-                if (itemStack.isEmpty()) {
-                    itemStack = itemStack2.copy();
-                    continue;
+            ItemBo itemBo = this.getBestItem();
+            ItemStack stack = ItemStack.EMPTY;
+            Item item = itemBo.getItem();
+            if (HeItemUtils.isShulkerBox(item)) {
+                this.initShulkerBoxes();
+                Map<ItemBo, ItemStack> stacksByItemBo = this.shulkerStacks.get(item);
+                double bestRatio = 0.0;
+                Map.Entry<ItemBo, ItemStack> bestEntry = null;
+
+                for (Map.Entry<ItemBo, ItemStack> entry : stacksByItemBo.entrySet()) {
+                    double ratio = entry.getValue().getCount() * 1.0 / entry.getKey().getItem().getMaxCount();
+                    if (ratio > bestRatio) {
+                        bestRatio = ratio;
+                        bestEntry = entry;
+                    }
                 }
-                itemStack.setCount(itemStack.getCount() + itemStack2.getCount());
+
+                if (bestEntry != null) {
+                    stack = bestEntry.getValue();
+                }
+            } else {
+                for (ItemStack candidate : this.stacks) {
+                    if (!candidate.isEmpty()) {
+                        ItemBo candidateItemBo = new ItemBo(candidate);
+                        if (itemBo.equals(candidateItemBo)) {
+                            if (stack.isEmpty()) {
+                                stack = candidate.copy();
+                            } else {
+                                stack.setCount(stack.getCount() + candidate.getCount());
+                            }
+                        }
+                    }
+                }
             }
+
+            this.cachedStack = stack;
+            return this.cachedStack;
         }
-        this.cachedStack = itemStack;
-        return this.cachedStack;
     }
 
     public boolean contains(ItemBo itemBo) {
@@ -88,56 +88,65 @@ public class StorageWarp {
             if (this.itemCounts.isEmpty()) {
                 return null;
             }
+
             double bestRatio = 0.0;
-            Map.Entry<ItemBo, Integer> entry = null;
-            for (Map.Entry<ItemBo, Integer> entry2 : this.itemCounts.entrySet()) {
-                double ratio = entry2.getValue().doubleValue() / (double)entry2.getKey().getItem().getMaxCount();
-                if (!(ratio > bestRatio)) continue;
-                bestRatio = ratio;
-                entry = entry2;
+            Map.Entry<ItemBo, Integer> bestEntry = null;
+
+            for (Map.Entry<ItemBo, Integer> entry : this.itemCounts.entrySet()) {
+                double ratio = entry.getValue().doubleValue() / entry.getKey().getItem().getMaxCount();
+                if (ratio > bestRatio) {
+                    bestRatio = ratio;
+                    bestEntry = entry;
+                }
             }
-            this.bestItem = entry == null ? null : (ItemBo)entry.getKey();
+
+            this.bestItem = bestEntry == null ? null : bestEntry.getKey();
         }
+
         return this.bestItem;
     }
 
     private void initShulkerBoxes() {
-        if (this.shulkerStacks != null) {
-            return;
-        }
-        this.shulkerStacks = new HashMap<Item, Map<ItemBo, ItemStack>>();
-        for (int i = 0; i < this.stacks.length; ++i) {
-            ItemStack itemStack = this.stacks[i];
-            Item shulkerItem = itemStack.getItem();
-            if (!HeItemUtils.isShulkerBox(shulkerItem)) continue;
-            Map map = this.shulkerStacks.computeIfAbsent(shulkerItem, key -> new HashMap());
-            if (this.readers[i] == null) {
-                this.readers[i] = new ShulkerBoxReader(itemStack);
-            }
-            ShulkerBoxReader shulkerBoxReader = this.readers[i];
-            for (ItemStack condensedStack : shulkerBoxReader.getCondensed()) {
-                ItemBo itemBo = new ItemBo(condensedStack);
-                if (map.containsKey(itemBo)) {
-                    ItemStack existingStack = (ItemStack)map.get(itemBo);
-                    existingStack.setCount(existingStack.getCount() + condensedStack.getCount());
-                    continue;
+        if (this.shulkerStacks == null) {
+            this.shulkerStacks = new HashMap<>();
+
+            for (int index = 0; index < this.stacks.length; index++) {
+                ItemStack stack = this.stacks[index];
+                Item item = stack.getItem();
+                if (HeItemUtils.isShulkerBox(item)) {
+                    Map<ItemBo, ItemStack> stacksByItemBo = this.shulkerStacks.computeIfAbsent(item, key -> new HashMap<>());
+                    if (this.readers[index] == null) {
+                        this.readers[index] = new ShulkerBoxReader(stack);
+                    }
+
+                    ShulkerBoxReader reader = this.readers[index];
+
+                    for (ItemStack condensedStack : reader.getCondensed()) {
+                        ItemBo itemBo = new ItemBo(condensedStack);
+                        if (stacksByItemBo.containsKey(itemBo)) {
+                            ItemStack existingStack = stacksByItemBo.get(itemBo);
+                            existingStack.setCount(existingStack.getCount() + condensedStack.getCount());
+                        } else {
+                            stacksByItemBo.put(itemBo, condensedStack.copy());
+                            this.items.add(itemBo);
+                        }
+                    }
                 }
-                map.put(itemBo, condensedStack.copy());
-                this.items.add(itemBo);
             }
         }
     }
 
     private void initItemCounts() {
-        if (this.itemCounts != null) {
-            return;
-        }
-        this.itemCounts = new LinkedHashMap<ItemBo, Integer>();
-        for (ItemStack itemStack : this.stacks) {
-            if (itemStack.isEmpty()) continue;
-            ItemBo itemBo = new ItemBo(itemStack);
-            this.itemCounts.merge(itemBo, itemStack.getCount(), Integer::sum);
-            this.items.add(itemBo);
+        if (this.itemCounts == null) {
+            this.itemCounts = new LinkedHashMap<>();
+
+            for (ItemStack stack : this.stacks) {
+                if (!stack.isEmpty()) {
+                    ItemBo itemBo = new ItemBo(stack);
+                    this.itemCounts.merge(itemBo, stack.getCount(), Integer::sum);
+                    this.items.add(itemBo);
+                }
+            }
         }
     }
 }

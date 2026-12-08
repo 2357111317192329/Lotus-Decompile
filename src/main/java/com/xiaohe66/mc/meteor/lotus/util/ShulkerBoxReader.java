@@ -1,19 +1,4 @@
-/*
- * Decompiled with CFR 0.152.
- * 
- * Could not load the following classes:
- *  meteordevelopment.meteorclient.mixin.ContainerComponentAccessor
- *  net.minecraft.item.Item
- *  net.minecraft.item.ItemStack
- *  net.minecraft.item.Items
- *  net.minecraft.util.collection.DefaultedList
- *  net.minecraft.client.MinecraftClient
- *  net.minecraft.component.ComponentMap
- *  net.minecraft.component.DataComponentTypes
- */
 package com.xiaohe66.mc.meteor.lotus.util;
-
-import com.xiaohe66.mc.meteor.lotus.util.HeItemUtils;
 
 import com.xiaohe66.mc.meteor.lotus.bo.ItemBo;
 import com.xiaohe66.mc.meteor.lotus.bo.ItemQty;
@@ -25,29 +10,37 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.Map.Entry;
 import java.util.stream.Collectors;
-import net.minecraft.client.MinecraftClient;
+import meteordevelopment.meteorclient.mixin.ContainerComponentAccessor;
 import net.minecraft.component.ComponentMap;
 import net.minecraft.component.DataComponentTypes;
-import net.minecraft.component.type.ContainerComponent;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
+import net.minecraft.util.collection.DefaultedList;
 
-public class ShulkerBoxReader
-implements Iterable<ItemStack> {
-    private static final MinecraftClient mc = MinecraftClient.getInstance();
+public class ShulkerBoxReader implements Iterable<ItemStack> {
     private final ItemStack boxItemStack;
-    private ItemStack[] cacheItemStackArr;
-    private boolean empty = true;
-    private List<ItemStack> condensedList;
-    private Set<ItemBo> itemBoSet;
 
-    public ShulkerBoxReader(ItemStack boxItemStack) {
-        if (boxItemStack == null || !HeItemUtils.isShulkerBox(boxItemStack.getItem())) {
+    ItemStack[] cacheItemStackArr;
+
+    private boolean empty = true;
+
+    private ItemBo itemBo;
+
+    private Map<ItemBo, Integer> numberByItemBo;
+
+    private ItemStack maximumItemStack;
+
+    private List<ItemStack> condensedList;
+
+    public ShulkerBoxReader(ItemStack stack) {
+        if (stack == null || !HeItemUtils.isShulkerBox(stack.getItem())) {
             throw new IllegalArgumentException("ItemStack is not a ShulkerBox");
         }
-        this.boxItemStack = boxItemStack;
+
+        this.boxItemStack = stack;
     }
 
     public boolean isEmpty() {
@@ -56,56 +49,59 @@ implements Iterable<ItemStack> {
     }
 
     public boolean hasItem(ItemBo itemBo) {
-        for (ItemStack itemStack : this.readItemStackArr()) {
-            if (!new ItemBo(itemStack).equals(itemBo)) continue;
-            return true;
+        for (ItemStack stack : this.readItemStackArr()) {
+            if (new ItemBo(stack).equals(itemBo)) {
+                return true;
+            }
         }
+
         return false;
     }
 
     public boolean hasItemNamed(ItemBo itemBo) {
-        for (ItemStack itemStack : this.readItemStackArr()) {
-            if (!new ItemBo(itemStack, true).equals(itemBo)) continue;
-            return true;
+        for (ItemStack stack : this.readItemStackArr()) {
+            if (new ItemBo(stack, true).equals(itemBo)) {
+                return true;
+            }
         }
+
         return false;
     }
 
-    public boolean hasItemAll(Set<ItemBo> itemBos) {
-        if (this.itemBoSet == null) {
-            List<ItemStack> condensed = this.getCondensed();
-            this.itemBoSet = condensed.stream().map(ItemBo::new).collect(Collectors.toSet());
-        }
-        for (ItemBo itemBo : itemBos) {
-            if (this.itemBoSet.contains(itemBo)) continue;
-            return false;
-        }
-        return true;
-    }
-
     public ItemBo getFirstItemBo() {
-        for (ItemStack itemStack : this.readItemStackArr()) {
-            if (itemStack.isEmpty()) continue;
-            return new ItemBo(itemStack);
+        if (this.itemBo != null) {
+            return this.itemBo;
+        } else {
+            this.itemBo = new ItemBo(Items.AIR.getDefaultStack());
+
+            for (ItemStack stack : this.readItemStackArr()) {
+                if (!stack.isEmpty()) {
+                    this.itemBo = new ItemBo(stack);
+                }
+            }
+
+            return this.itemBo;
         }
-        return new ItemBo(Items.AIR);
     }
 
     @Deprecated
     public Item getFirstItem() {
-        for (ItemStack itemStack : this.readItemStackArr()) {
-            if (itemStack.isEmpty()) continue;
-            return itemStack.getItem();
+        for (ItemStack stack : this.readItemStackArr()) {
+            if (!stack.isEmpty()) {
+                return stack.getItem();
+            }
         }
+
         return Items.AIR;
     }
 
     public boolean isSameItem() {
         if (this.isEmpty()) {
             return false;
+        } else {
+            Map<ItemBo, Integer> itemQtyMap = this.readItemQtyMap();
+            return itemQtyMap.size() == 1;
         }
-        Map<ItemBo, Integer> map = this.readItemQtyMap();
-        return map.size() == 1;
     }
 
     public Set<ItemBo> getItemBoSet() {
@@ -114,78 +110,102 @@ implements Iterable<ItemStack> {
 
     @Deprecated
     public Set<Item> getItemSet() {
-        return Arrays.stream(this.readItemStackArr()).map(ItemStack::getItem).collect(Collectors.toSet());
+        return Arrays.stream(this.readItemStackArr()).<Item>map(ItemStack::getItem).collect(Collectors.toSet());
     }
 
     public ItemStack getMaximumItem() {
-        Map<ItemBo, Integer> map = this.readItemQtyMap();
-        double max = 0.0;
-        Map.Entry<ItemBo, Integer> maxEntry = null;
-        for (Map.Entry<ItemBo, Integer> entry : map.entrySet()) {
-            ItemBo newItemBo = entry.getKey();
-            double value = entry.getValue().doubleValue() / (double)newItemBo.getItem().getMaxCount();
-            if (!(value > max)) continue;
-            max = value;
-            maxEntry = entry;
+        if (this.maximumItemStack != null) {
+            return this.maximumItemStack;
+        } else {
+            Map<ItemBo, Integer> itemQtyMap = this.readItemQtyMap();
+            double maxRatio = 0.0;
+            Entry<ItemBo, Integer> resultEntry = null;
+
+            for (Entry<ItemBo, Integer> entry : itemQtyMap.entrySet()) {
+                ItemBo itemBo = entry.getKey();
+                double ratio = entry.getValue().doubleValue() / itemBo.getItem().getMaxCount();
+
+                if (ratio > maxRatio) {
+                    maxRatio = ratio;
+                    resultEntry = entry;
+                }
+            }
+
+            this.maximumItemStack = Items.AIR.getDefaultStack();
+
+            if (resultEntry != null) {
+                ItemBo targetItemBo = resultEntry.getKey();
+
+                for (ItemStack stack : this.readItemStackArr()) {
+                    if (!stack.isEmpty() && new ItemBo(stack).equals(targetItemBo)) {
+                        ItemStack stack2 = stack.copy();
+                        stack2.setCount(resultEntry.getValue());
+                        this.maximumItemStack = stack2;
+                    }
+                }
+            }
+
+            return this.maximumItemStack;
         }
-        if (maxEntry == null) {
-            return Items.AIR.getDefaultStack();
-        }
-        ItemBo targetItemBo = (ItemBo)maxEntry.getKey();
-        for (ItemStack itemStack : this.readItemStackArr()) {
-            if (itemStack.isEmpty() || !new ItemBo(itemStack).equals(targetItemBo)) continue;
-            ItemStack result = itemStack.copy();
-            result.setCount(maxEntry.getValue().intValue());
-            return result;
-        }
-        return Items.AIR.getDefaultStack();
     }
 
     public List<ItemStack> getCondensed() {
         if (this.condensedList == null) {
-            ItemStack[] itemStackArr = this.readItemStackArr();
-            LinkedHashMap<String, ItemStack> map = new LinkedHashMap<String, ItemStack>();
-            for (ItemStack itemStack : itemStackArr) {
-                if (itemStack.isEmpty()) continue;
-                ComponentMap nbtElement = itemStack.getComponents();
-                String key = String.valueOf(itemStack) + "_" + nbtElement.toString();
-                ItemStack mapItemStack = map.computeIfAbsent(key, string -> itemStack.copyAndEmpty());
-                int count = mapItemStack.getCount() + itemStack.getCount();
-                mapItemStack.setCount(count);
+            ItemStack[] itemStacks = this.readItemStackArr();
+            LinkedHashMap<ShulkerBoxItemKey, ItemStack> stackByShulkerBoxItemKey = new LinkedHashMap<>();
+
+            for (ItemStack stack : itemStacks) {
+                if (!stack.isEmpty()) {
+                    ShulkerBoxItemKey shulkerBoxItemKey = new ShulkerBoxItemKey(stack.getItem(), stack.getComponents());
+                    ItemStack condensedStack = stackByShulkerBoxItemKey.computeIfAbsent(shulkerBoxItemKey, key -> stack.copyAndEmpty());
+                    int count = condensedStack.getCount() + stack.getCount();
+                    condensedStack.setCount(count);
+                }
             }
-            this.condensedList = new ArrayList(map.values());
+
+            this.condensedList = new ArrayList<>(stackByShulkerBoxItemKey.values());
         }
+
         return this.condensedList;
     }
 
     public Map<ItemBo, Integer> readItemQtyMap() {
-        ItemStack[] itemStackArr = this.readItemStackArr();
-        LinkedHashMap<ItemBo, Integer> map = new LinkedHashMap<ItemBo, Integer>();
-        for (ItemStack itemStack : itemStackArr) {
-            if (itemStack.isEmpty()) continue;
-            ItemBo itemBo = new ItemBo(itemStack);
-            Integer qty = map.computeIfAbsent(itemBo, k -> 0);
-            map.put(itemBo, qty + itemStack.getCount());
+        if (this.numberByItemBo != null) {
+            return this.numberByItemBo;
+        } else {
+            ItemStack[] itemStacks = this.readItemStackArr();
+            this.numberByItemBo = new LinkedHashMap<>();
+
+            for (ItemStack stack : itemStacks) {
+                if (!stack.isEmpty()) {
+                    ItemBo itemBo = new ItemBo(stack);
+                    this.numberByItemBo.merge(itemBo, stack.getCount(), Integer::sum);
+                }
+            }
+
+            return this.numberByItemBo;
         }
-        return map;
     }
 
     private ItemStack[] readItemStackArr() {
         if (this.cacheItemStackArr == null) {
-            ItemStack[] itemStackArr = new ItemStack[27];
-            Arrays.fill(itemStackArr, Items.AIR.getDefaultStack());
-            ComponentMap components = this.boxItemStack.getComponents();
-            if (components.contains(DataComponentTypes.CONTAINER)) {
-                ContainerComponent container = components.get(DataComponentTypes.CONTAINER);
-                List<ItemStack> stacks = container.stream().toList();
-                for (int i = 0; i < stacks.size(); ++i) {
-                    ItemStack stack = stacks.get(i);
-                    itemStackArr[i] = stack.copy();
+            ItemStack[] itemStacks = new ItemStack[27];
+            Arrays.fill(itemStacks, Items.AIR.getDefaultStack());
+            ComponentMap componentMap = this.boxItemStack.getComponents();
+
+            if (componentMap.contains(DataComponentTypes.CONTAINER)) {
+                ContainerComponentAccessor containerComponentAccessor = (ContainerComponentAccessor) (Object) componentMap.get(DataComponentTypes.CONTAINER);
+                DefaultedList<ItemStack> defaultedList = containerComponentAccessor.meteor$getStacks();
+
+                for (int index = 0; index < defaultedList.size(); index++) {
+                    itemStacks[index] = defaultedList.get(index).copy();
                     this.empty = false;
                 }
             }
-            this.cacheItemStackArr = itemStackArr;
+
+            this.cacheItemStackArr = itemStacks;
         }
+
         return this.cacheItemStackArr;
     }
 
@@ -199,102 +219,68 @@ implements Iterable<ItemStack> {
 
     public int getColor() {
         Item item = this.boxItemStack.getItem();
+
         if (item == Items.WHITE_SHULKER_BOX) {
             return -393218;
-        }
-        if (item == Items.ORANGE_SHULKER_BOX) {
+        } else if (item == Items.ORANGE_SHULKER_BOX) {
             return -425955;
-        }
-        if (item == Items.MAGENTA_SHULKER_BOX) {
+        } else if (item == Items.MAGENTA_SHULKER_BOX) {
             return -3715395;
-        }
-        if (item == Items.LIGHT_BLUE_SHULKER_BOX) {
+        } else if (item == Items.LIGHT_BLUE_SHULKER_BOX) {
             return -12930086;
-        }
-        if (item == Items.YELLOW_SHULKER_BOX) {
+        } else if (item == Items.YELLOW_SHULKER_BOX) {
             return -75715;
-        }
-        if (item == Items.LIME_SHULKER_BOX) {
+        } else if (item == Items.LIME_SHULKER_BOX) {
             return -8337633;
-        }
-        if (item == Items.PINK_SHULKER_BOX) {
+        } else if (item == Items.PINK_SHULKER_BOX) {
             return -816214;
-        }
-        if (item == Items.GRAY_SHULKER_BOX) {
+        } else if (item == Items.GRAY_SHULKER_BOX) {
             return -12103854;
-        }
-        if (item == Items.LIGHT_GRAY_SHULKER_BOX) {
+        } else if (item == Items.LIGHT_GRAY_SHULKER_BOX) {
             return -6447721;
-        }
-        if (item == Items.CYAN_SHULKER_BOX) {
+        } else if (item == Items.CYAN_SHULKER_BOX) {
             return -15295332;
-        }
-        if (item == Items.PURPLE_SHULKER_BOX) {
+        } else if (item == Items.PURPLE_SHULKER_BOX) {
             return -7785800;
-        }
-        if (item == Items.BLUE_SHULKER_BOX) {
+        } else if (item == Items.BLUE_SHULKER_BOX) {
             return -12827478;
-        }
-        if (item == Items.BROWN_SHULKER_BOX) {
+        } else if (item == Items.BROWN_SHULKER_BOX) {
             return -8170446;
-        }
-        if (item == Items.GREEN_SHULKER_BOX) {
+        } else if (item == Items.GREEN_SHULKER_BOX) {
             return -10585066;
-        }
-        if (item == Items.RED_SHULKER_BOX) {
+        } else if (item == Items.RED_SHULKER_BOX) {
             return -5231066;
+        } else {
+            return item == Items.BLACK_SHULKER_BOX ? -14869215 : -6728784;
         }
-        if (item == Items.BLACK_SHULKER_BOX) {
-            return -14869215;
-        }
-        return -6728784;
     }
 
-    public boolean matchesTemplate(List<ItemBo> templateItems) {
-        ItemStack[] boxItems = this.readItemStackArr();
-        int size = Math.min(templateItems.size(), boxItems.length);
-        for (int i = 0; i < size; ++i) {
-            ItemBo templateItemBo = templateItems.get(i);
-            ItemBo boxItemBo = new ItemBo(boxItems[i]);
-            if (Objects.equals(templateItemBo, boxItemBo)) continue;
-            return false;
-        }
-        return true;
-    }
+    public boolean matchesQtyTemplate(List<ItemQty> itemQtyList) {
+        ItemStack[] itemStacks = this.readItemStackArr();
 
-    public boolean matchesQtyTemplate(List<ItemQty> itemQtys) {
-        ItemStack[] boxItems = this.readItemStackArr();
-        if (boxItems.length != itemQtys.size()) {
+        if (itemStacks.length != itemQtyList.size()) {
             return false;
-        }
-        for (int i = 0; i < boxItems.length; ++i) {
-            ItemQty template = itemQtys.get(i);
-            if (!Objects.equals(new ItemQty(boxItems[i]), template)) {
-                return false;
+        } else {
+            for (int index = 0; index < itemStacks.length; index++) {
+                ItemQty itemQty = new ItemQty(itemStacks[index]);
+                ItemQty templateQty = itemQtyList.get(index);
+
+                if (!Objects.equals(itemQty, templateQty)) {
+                    return false;
+                }
             }
+
+            return true;
         }
-        return true;
     }
 
     @Override
     public Iterator<ItemStack> iterator() {
-        this.readItemStackArr();
-        return new Iterator<ItemStack>() {
-            int i = 0;
-
-            @Override
-            public boolean hasNext() {
-                return this.i < ShulkerBoxReader.this.cacheItemStackArr.length;
-            }
-
-            @Override
-            public ItemStack next() {
-                return ShulkerBoxReader.this.cacheItemStackArr[this.i++].copy();
-            }
-        };
+        return getIterator();
     }
 
     public Iterator<ItemStack> getIterator() {
-        return this.iterator();
+        this.readItemStackArr();
+        return new ShulkerBoxItemIterator(this);
     }
 }

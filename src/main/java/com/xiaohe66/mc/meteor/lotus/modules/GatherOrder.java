@@ -1,24 +1,16 @@
 package com.xiaohe66.mc.meteor.lotus.modules;
 
 import com.xiaohe66.mc.meteor.lotus.util.Const;
-import com.xiaohe66.mc.meteor.lotus.util.TaskUtils;
 
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.List;
 import java.util.Random;
-import java.util.concurrent.TimeUnit;
 import meteordevelopment.meteorclient.events.game.ReceiveMessageEvent;
+import meteordevelopment.meteorclient.events.world.TickEvent;
 import meteordevelopment.meteorclient.settings.BoolSetting;
 import meteordevelopment.meteorclient.settings.IntSetting;
 import meteordevelopment.meteorclient.settings.Setting;
 import meteordevelopment.meteorclient.settings.SettingGroup;
 import meteordevelopment.meteorclient.settings.StringSetting;
 import meteordevelopment.meteorclient.systems.modules.Module;
-import meteordevelopment.meteorclient.utils.PostInit;
 import meteordevelopment.meteorclient.utils.player.ChatUtils;
 import meteordevelopment.orbit.EventHandler;
 import net.fabricmc.loader.api.FabricLoader;
@@ -27,195 +19,208 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 public class GatherOrder extends Module {
-    private static final Logger log = LoggerFactory.getLogger(GatherOrder.class);
+    private static final Logger LOGGER = LoggerFactory.getLogger(GatherOrder.class);
     private static final String VERSION_PLACEHOLDER = "{version}";
     private static final String RANDOM_PLACEHOLDER = "{random}";
     private static final String DEFAULT_MESSAGE = "{random} Lotus-{version}";
-    private static final String VERSION;
-    private static final String[] DEFAULT_POEMS = new String[]{"粉身碎骨浑不怕，要留清白在人间。", "咬定青山不放松，立根原在破岩中。", "出淤泥而不染，濯清涟而不妖。", "不要人夸好颜色，只留清气满乾坤。", "清风两袖朝天去，不带江南一寸棉。", "宁可枝头抱香死，何曾吹落北风中。", "海内存知己，天涯若比邻。", "晚来天欲雪，能饮一杯无？", "莫愁前路无知己，天下谁人不识君。", "浮云游子意，落日故人情。", "投我以木瓜，报之以琼琚。", "投我以桃，报之以李。", "落地为兄弟，何必骨肉亲。", "一生大笑能几回，斗酒相逢须醉倒。", "相知无远近，万里尚为邻。", "人生自古谁无死，留取丹心照汗青。", "生当作人杰，死亦为鬼雄。", "自古驱民在信诚，一言为重百金轻。", "三杯吐然诺，五岳倒为轻。", "酒逢知己千杯少，话不投机半句多。", "长风破浪会有时，直挂云帆济沧海。", "同是天涯沦落人，相逢何必曾相识。", "少壮不努力，老大徒伤悲。", "莫等闲，白了少年头，空悲切！"};
-    private static String[] POEMS = DEFAULT_POEMS;
-    private static boolean poemsLoaded = false;
-    private final Random random = new Random();
-    private final SettingGroup sgGeneral = settings.getDefaultGroup();
-    private final Setting<Integer> intervalMinutes = sgGeneral.add(new IntSetting.Builder()
+    private static final String VERSION = FabricLoader.getInstance()
+        .getModContainer("lotus")
+        .map(container -> container.getMetadata().getVersion().getFriendlyString())
+        .map(version -> {
+            int index = version.lastIndexOf("-");
+            return index >= 0 ? version.substring(0, index) : version;
+        })
+        .orElse("");
+    private static final String[] POEMS = new String[]{
+        "长风破浪会有时，直挂云帆济沧海。",
+        "天生我材必有用，千金散尽还复来。",
+        "会当凌绝顶，一览众山小。",
+        "欲穷千里目，更上一层楼。",
+        "不畏浮云遮望眼，自缘身在最高层。",
+        "沉舟侧畔千帆过，病树前头万木春。",
+        "千淘万漉虽辛苦，吹尽狂沙始到金。",
+        "宝剑锋从磨砺出，梅花香自苦寒来。",
+        "少壮不努力，老大徒伤悲。",
+        "老骥伏枥，志在千里。",
+        "烈士暮年，壮心不已。",
+        "及时当勉励，岁月不待人。",
+        "大鹏一日同风起，扶摇直上九万里。",
+        "仰天大笑出门去，我辈岂是蓬蒿人。",
+        "两岸猿声啼不住，轻舟已过万重山。",
+        "山重水复疑无路，柳暗花明又一村。",
+        "纸上得来终觉浅，绝知此事要躬行。",
+        "我劝天公重抖擞，不拘一格降人才。",
+        "雄关漫道真如铁，而今迈步从头越。",
+        "自信人生二百年，会当水击三千里。",
+        "一万年太久，只争朝夕。",
+        "世上无难事，只要肯登攀。",
+        "读书破万卷，下笔如有神。",
+        "俱怀逸兴壮思飞，欲上青天揽明月。",
+        "春风得意马蹄疾，一日看尽长安花。",
+        "少年易老学难成，一寸光阴不可轻。",
+        "人生自古谁无死，留取丹心照汗青。",
+        "生当作人杰，死亦为鬼雄。",
+        "位卑未敢忘忧国，事定犹须待阖棺。",
+        "先天下之忧而忧，后天下之乐而乐。",
+        "为有牺牲多壮志，敢教日月换新天。",
+        "安得广厦千万间，大庇天下寒士俱欢颜。",
+        "穷且益坚，不坠青云之志。",
+        "落红不是无情物，化作春泥更护花。",
+        "待到山花烂漫时，她在丛中笑。",
+        "春蚕到死丝方尽，蜡炬成灰泪始干。",
+        "苟利国家生死以，岂因祸福避趋之。",
+        "僵卧孤村不自哀，尚思为国戍轮台。",
+        "愿得此身长报国，何须生入玉门关。",
+        "天下兴亡，匹夫有责。",
+        "海内存知己，天涯若比邻。",
+        "莫愁前路无知己，天下谁人不识君。",
+        "桃花潭水深千尺，不及汪伦送我情。",
+        "浮云游子意，落日故人情。",
+        "相知无远近，万里尚为邻。",
+        "投我以木瓜，报之以琼琚。",
+        "投我以桃，报之以李。",
+        "一生大笑能几回，斗酒相逢须醉倒。",
+        "酒逢知己千杯少，话不投机半句多。",
+        "同是天涯沦落人，相逢何必曾相识。",
+        "海上生明月，天涯共此时。",
+        "但愿人长久，千里共婵娟。",
+        "何当共剪西窗烛，却话巴山夜雨时。",
+        "结交在相知，骨肉何必亲。",
+        "落地为兄弟，何必骨肉亲。",
+        "粉身碎骨浑不怕，要留清白在人间。",
+        "出淤泥而不染，濯清涟而不妖。",
+        "不要人夸好颜色，只留清气满乾坤。",
+        "咬定青山不放松，立根原在破岩中。",
+        "千磨万击还坚劲，任尔东西南北风。",
+        "天行健，君子以自强不息。",
+        "地势坤，君子以厚德载物。",
+        "上善若水，水善利万物而不争。",
+        "知足不辱，知止不殆。",
+        "如切如磋，如琢如磨。",
+        "静以修身，俭以养德。",
+        "非淡泊无以明志，非宁静无以致远。",
+        "勿以恶小而为之，勿以善小而不为。",
+        "己所不欲，勿施于人。",
+        "不以物喜，不以己悲。",
+        "桃李不言，下自成蹊。",
+        "非学无以广才，非志无以成学。",
+        "莫听穿林打叶声，何妨吟啸且徐行。",
+        "竹杖芒鞋轻胜马，一蓑烟雨任平生。",
+        "谁道人生无再少，门前流水尚能西。",
+        "采菊东篱下，悠然见南山。",
+        "结庐在人境，而无车马喧。",
+        "海阔凭鱼跃，天高任鸟飞。",
+        "阳春布德泽，万物生光辉。",
+        "忽如一夜春风来，千树万树梨花开。",
+        "日出江花红胜火，春来江水绿如蓝。",
+        "乱花渐欲迷人眼，浅草才能没马蹄。",
+        "好雨知时节，当春乃发生。",
+        "随风潜入夜，润物细无声。",
+        "落霞与孤鹜齐飞，秋水共长天一色。",
+        "春眠不觉晓，处处闻啼鸟。",
+        "千里冰封，万里雪飘。",
+        "千里莺啼绿映红，水村山郭酒旗风。",
+        "迟日江山丽，春风花草香。",
+        "两个黄鹂鸣翠柳，一行白鹭上青天。",
+        "明月松间照，清泉石上流。",
+        "行到水穷处，坐看云起时。",
+        "晴空一鹤排云上，便引诗情到碧霄。",
+        "野火烧不尽，春风吹又生。",
+        "长风万里送秋雁，对此可以酣高楼。",
+        "等闲识得东风面，万紫千红总是春。",
+        "沾衣欲湿杏花雨，吹面不寒杨柳风。",
+        "绿树村边合，青山郭外斜。",
+        "三万里河东入海，五千仞岳上摩天。",
+        "数风流人物，还看今朝。"
+    };
+    private final SettingGroup sgGeneral = this.settings.getDefaultGroup();
+    private final Setting<Integer> sendInterval = this.sgGeneral.add(new IntSetting.Builder()
         .name("发送间隔")
         .description("触发后发送消息的冷却时间（分钟）")
         .min(1)
         .sliderMax(60)
-        .defaultValue(5)
+        .defaultValue(30)
         .build());
-    private final Setting<String> keyword = sgGeneral.add(new StringSetting.Builder()
+    private final Setting<String> triggerKeyword = this.sgGeneral.add(new StringSetting.Builder()
         .name("监听关键字")
         .description("公屏消息包含此关键字时自动发送消息")
         .defaultValue("挂电集结")
         .build());
-    private final Setting<String> message = sgGeneral.add(new StringSetting.Builder()
+    private final Setting<String> outgoingMessage = this.sgGeneral.add(new StringSetting.Builder()
         .name("发送消息")
         .description("触发后自动发送的内容，支持{random} 和 {version} 占位符")
-        .defaultValue("{random} Lotus-{version}")
+        .defaultValue(DEFAULT_MESSAGE)
         .build());
-    private final Setting<Boolean> showVersion = sgGeneral.add(new BoolSetting.Builder()
-        .name("显示版本")
-        .description("勾选后，将发送消息中的{version}替换为插件版本号")
-        .defaultValue(true)
-        .build());
-    private final Setting<Integer> minDelaySeconds = sgGeneral.add(new IntSetting.Builder()
-        .name("随机延迟下限(秒)")
-        .description("随机发送延迟的下限，单位秒")
-        .min(0)
-        .sliderRange(0, 60)
-        .defaultValue(0)
-        .build());
-    private final Setting<Integer> maxDelaySeconds = sgGeneral.add(new IntSetting.Builder()
-        .name("随机延迟上限(秒)")
-        .description("随机发送延迟的上限，单位秒")
-        .min(0)
-        .sliderRange(0, 60)
-        .defaultValue(2)
-        .build());
-    private final Setting<Boolean> randomSuffix = sgGeneral.add(new BoolSetting.Builder()
-        .name("随机数字后缀")
-        .description("勾选后，在发送的消息末尾追加随机数字后缀")
-        .defaultValue(true)
-        .build());
-    private final Setting<Boolean> debugMode = sgGeneral.add(new BoolSetting.Builder()
-        .name("调试模式")
-        .description("勾选后，收到关键字时在客户端显示调试信息(冷却判定结果和发送计划)")
-        .defaultValue(false)
-        .build());
-    private final Setting<Boolean> permanentlyDisabled = sgGeneral.add(new BoolSetting.Builder()
+    private final Setting<Boolean> autoStart = this.sgGeneral.add(new BoolSetting.Builder()
         .name("自动启动")
         .description("勾选后，集结令功能将自动开启")
         .defaultValue(true)
         .build());
+    private final Random random = new Random();
     private long lastSendTime = 0L;
-    private long lastDebugTime = 0L;
-    private boolean processingMessage = false;
+    private long pendingSendTime = 0L;
 
     public GatherOrder() {
         super(Const.CATEGORY, "L集结令", "监听公屏聊天，出现符合关键字时自动发送自定义消息");
     }
 
     public void onActivate() {
-        loadPoems();
         this.lastSendTime = 0L;
+        this.pendingSendTime = 0L;
     }
 
-    @PostInit
-    public static void init() {
-        loadPoems();
-    }
-
-    private static synchronized void loadPoems() {
-        try {
-            Path file = Const.LOTUS_DIR.resolve("poems.txt");
-            if (Files.exists(file)) {
-                List<String> lines = Files.readAllLines(file, StandardCharsets.UTF_8);
-                ArrayList<String> poems = new ArrayList<>();
-                for (String line : lines) {
-                    String trimmed = line.trim();
-                    if (!trimmed.isEmpty()) {
-                        poems.add(trimmed);
-                    }
-                }
-                POEMS = poems.isEmpty() ? DEFAULT_POEMS : poems.toArray(new String[0]);
-            } else {
-                Files.createDirectories(file.getParent());
-                Files.write(file, Arrays.asList(DEFAULT_POEMS), StandardCharsets.UTF_8);
-                POEMS = DEFAULT_POEMS;
-            }
-        } catch (Exception e) {
-            log.error("Failed to load poems from txt", e);
-            POEMS = DEFAULT_POEMS;
-        }
-        poemsLoaded = true;
+    public void onDeactivate() {
+        this.pendingSendTime = 0L;
     }
 
     @EventHandler
-    private void onReceiveMessage(ReceiveMessageEvent receiveMessageEvent) {
-        // 可重入防護: Module.info() 會把訊息加進聊天紀錄並再次觸發 ReceiveMessageEvent,
-        // 若不攔截會形成同步無限循環導致客戶端崩潰
-        if (!this.isActive() || this.processingMessage) {
-            return;
-        }
-        this.processingMessage = true;
-        try {
-            String receivedMessage = receiveMessageEvent.getMessage().getString();
-            String keywordText = this.keyword.get();
-            if (keywordText.isBlank()) {
-                return;
-            }
-            if (receivedMessage.contains(keywordText)) {
-                long cooldown = (long)this.intervalMinutes.get() * 60L * 1000L;
-                long currentTime = System.currentTimeMillis();
-                long remaining = cooldown - (currentTime - this.lastSendTime);
-                if (remaining > 0) {
-                    this.debugInfo("收到集结指令, 冷却中, 剩余[%s]秒",0L, new Object[]{remaining / 1000L});
-                    return;
+    private void onReceiveMessage(ReceiveMessageEvent event) {
+        if (this.isActive()) {
+            String message = event.getMessage().getString();
+            String keyword = this.triggerKeyword.get();
+            if (!keyword.isBlank()) {
+                if (message.contains(keyword)) {
+                    long intervalMillis = this.sendInterval.get() * 60L * 1000L;
+                    long now = System.currentTimeMillis();
+                    if (now - this.lastSendTime < intervalMillis) {
+                        return;
+                    }
+
+                    this.lastSendTime = now;
+                    this.pendingSendTime = now + RandomUtils.insecure().randomInt(0, 30000);
                 }
-                String resolvedMessage = this.resolveMessage();
-                if (resolvedMessage.isBlank()) {
-                    return;
-                }
-                int delay = this.randomDelayMillis();
-                this.debugInfo("收到集结指令, 冷却通过, 将在[%s]毫秒后发送[%s]",0L, new Object[]{delay, resolvedMessage});
-                TaskUtils.run(() -> ChatUtils.sendPlayerMsg(resolvedMessage), (long)delay, TimeUnit.MILLISECONDS);
-                this.lastSendTime = currentTime;
-                this.debugInfo("已發送完畢",(long)(delay+50));
             }
-        } finally {
-            this.processingMessage = false;
         }
     }
 
-    private void debugInfo(String format,long delay, Object... args) {
-        if (!this.debugMode.get()) {
-            return;
+    @EventHandler
+    private void onTick(TickEvent.Post event) {
+        if (this.pendingSendTime != 0L && System.currentTimeMillis() >= this.pendingSendTime) {
+            this.pendingSendTime = 0L;
+            if (this.mc.player != null) {
+                String message = this.resolveMessage();
+                if (!message.isBlank()) {
+                    ChatUtils.sendPlayerMsg(message);
+                }
+            }
         }
-        // 限速: 每秒最多输出1条调试信息, 防止聊天刷屏时淹没客户端
-        //long now = System.currentTimeMillis();
-        //if (now - this.lastDebugTime < 1000L) {
-        //    return;
-        //}
-        //this.lastDebugTime = now;
-        // 不能在事件派发内同步显示: Module.info 会 addMessage 触发嵌套的 ReceiveMessageEvent(单例),
-        // 会污染外层事件导致原消息被取代/重复。因此延迟到独立线程, 在事件派发完全结束后再显示,
-        // 且直接使用原本的 info(格式, 参数) 路径, 保持与普通 info 完全一致的格式。
-        TaskUtils.run(() -> this.info(format, args), delay, TimeUnit.MILLISECONDS);
-    }
-
-    private int randomDelayMillis() {
-        int minMs = this.minDelaySeconds.get() * 1000;
-        int maxMs = this.maxDelaySeconds.get() * 1000;
-        if (maxMs <= minMs) {
-            return minMs;
-        }
-        return RandomUtils.insecure().randomInt(minMs, maxMs + 1);
     }
 
     private String resolveMessage() {
-        String result = this.message.get();
-        if (result.contains("{random}")) {
-            if (!poemsLoaded) {
-                loadPoems();
-            }
+        String message = this.outgoingMessage.get();
+        if (message.contains(RANDOM_PLACEHOLDER)) {
             int index = this.random.nextInt(POEMS.length);
-            result = result.replace("{random}", POEMS[index]);
+            message = message.replace(RANDOM_PLACEHOLDER, POEMS[index]);
         }
-        if (result.contains("{version}")) {
-            result = result.replace("{version}", this.showVersion.get() ? VERSION : "");
+
+        if (message.contains(VERSION_PLACEHOLDER)) {
+            message = message.replace(VERSION_PLACEHOLDER, VERSION);
         }
-        if (this.randomSuffix.get()) {
-            result = result + "   " + System.currentTimeMillis() % 1000L;
-        }
-        return result;
+
+        return message + "   " + System.currentTimeMillis() % 1000L;
     }
 
     public boolean isPermanentlyDisabled() {
-        return this.permanentlyDisabled.get();
-    }
-
-    static {
-        VERSION = FabricLoader.getInstance().getModContainer("lotus").map(modContainer -> modContainer.getMetadata().getVersion().getFriendlyString()).orElse("");
+        return this.autoStart.get();
     }
 }

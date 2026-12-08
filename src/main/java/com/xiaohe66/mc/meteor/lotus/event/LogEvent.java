@@ -1,14 +1,5 @@
-/*
- * Decompiled with CFR 0.152.
- * 
- * Could not load the following classes:
- *  net.minecraft.world.World
- *  net.minecraft.util.math.Vec3i
- *  net.minecraft.registry.RegistryKey
- */
 package com.xiaohe66.mc.meteor.lotus.event;
 
-import com.xiaohe66.mc.meteor.lotus.event.Event;
 import java.util.Objects;
 import net.minecraft.registry.RegistryKey;
 import net.minecraft.util.math.Vec3i;
@@ -30,6 +21,7 @@ public class LogEvent extends Event {
         if (this.formatKey == null) {
             this.formatKey = this.moduleName + "_" + this.worldType.getValue().getPath() + "_" + this.key + "_";
         }
+
         return this.formatKey;
     }
 
@@ -73,27 +65,28 @@ public class LogEvent extends Event {
         this.msg = msg;
     }
 
-    public boolean equals(Object o) {
-        if (this == o) {
+    @Override
+    public boolean equals(Object other) {
+        if (this == other) {
             return true;
         }
-        if (o == null || this.getClass() != o.getClass()) {
+
+        if (other == null || this.getClass() != other.getClass()) {
             return false;
         }
-        LogEvent logEvent = (LogEvent)o;
-        if (!Objects.equals(this.moduleName, logEvent.moduleName)) {
+
+        LogEvent event = (LogEvent) other;
+        if (!Objects.equals(this.moduleName, event.moduleName)) {
             return false;
         }
-        if (!Objects.equals(this.pos, logEvent.pos)) {
-            return false;
-        }
-        return Objects.equals(this.msg, logEvent.msg);
+
+        return Objects.equals(this.pos, event.pos) && Objects.equals(this.msg, event.msg);
     }
 
+    @Override
     public int hashCode() {
-        int result = this.moduleName != null ? this.moduleName.hashCode() : 0;
-        result = 31 * result + (this.pos != null ? this.pos.hashCode() : 0);
-        result = 31 * result + (this.msg != null ? this.msg.hashCode() : 0);
-        return result;
+        int number = this.moduleName != null ? this.moduleName.hashCode() : 0;
+        number = 31 * number + (this.pos != null ? this.pos.hashCode() : 0);
+        return 31 * number + (this.msg != null ? this.msg.hashCode() : 0);
     }
 }

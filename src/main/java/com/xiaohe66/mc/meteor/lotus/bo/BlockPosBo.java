@@ -1,12 +1,16 @@
 package com.xiaohe66.mc.meteor.lotus.bo;
 
+import com.google.gson.annotations.SerializedName;
 import java.io.IOException;
 import java.io.Writer;
 import java.util.Objects;
 
 public class BlockPosBo {
+    @SerializedName("a")
     public int x;
+    @SerializedName("b")
     public int y;
+    @SerializedName("c")
     public int z;
 
     public BlockPosBo(int x, int y, int z) {
@@ -20,15 +24,12 @@ public class BlockPosBo {
     }
 
     @Override
-    public boolean equals(Object o) {
-        if (this == o) {
+    public boolean equals(Object other) {
+        if (this == other) {
             return true;
+        } else {
+            return !(other instanceof BlockPosBo blockPosBo) ? false : this.x == blockPosBo.x && this.y == blockPosBo.y && this.z == blockPosBo.z;
         }
-        if (!(o instanceof BlockPosBo)) {
-            return false;
-        }
-        BlockPosBo that = (BlockPosBo)o;
-        return this.x == that.x && this.y == that.y && this.z == that.z;
     }
 
     @Override

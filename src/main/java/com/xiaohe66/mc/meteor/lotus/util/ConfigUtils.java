@@ -4,14 +4,6 @@ import com.google.gson.Gson;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.xiaohe66.mc.meteor.lotus.modules.clearup.ClearUpMapping;
-import meteordevelopment.meteorclient.utils.player.ChatUtils;
-import net.minecraft.item.Item;
-import net.minecraft.item.Items;
-import net.minecraft.registry.Registries;
-import net.minecraft.util.Identifier;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -22,6 +14,14 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
+import meteordevelopment.meteorclient.utils.player.ChatUtils;
+import net.minecraft.item.Item;
+import net.minecraft.item.Items;
+import net.minecraft.registry.Registries;
+import net.minecraft.util.Identifier;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 public class ConfigUtils {
     private static final Logger LOGGER = LoggerFactory.getLogger(ConfigUtils.class);
@@ -97,7 +97,7 @@ public class ConfigUtils {
         LinkedHashMap<String, List<String>> json = new LinkedHashMap<>();
         for (ClearUpMapping mapping : mappings.values()) {
             String target = Registries.ITEM.getId(mapping.getTargetItem()).getPath();
-            List<String> related = mapping.getRelatedItems().stream().map(item -> Registries.ITEM.getId(item).toString()).toList();
+            List<String> related = mapping.getRelatedItems().stream().map(Registries.ITEM::getId).map(Identifier::toShortString).toList();
             json.put(target, related);
         }
         String content = GSON.toJson(json);
@@ -123,7 +123,7 @@ public class ConfigUtils {
             return new String[]{"none"};
         }
         ArrayList<String> files = new ArrayList<>();
-        try (var stream = Files.list(dir)) {
+        try (Stream<Path> stream = Files.list(dir)) {
             stream.filter(Files::isRegularFile)
                 .filter(p -> p.getFileName().toString().endsWith(".json"))
                 .filter(ConfigUtils::isValidConfig)

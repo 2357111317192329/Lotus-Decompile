@@ -1,18 +1,12 @@
-/*
- * Port of Lotus 19.5 aJ (pinned preview tooltip renderer, decompiled
- * bytecode-accurate).  Holds the "盒子预览" (box preview) feature: pin a
- * shulker box / bundle slot with the configured key to display a tooltip
- * with its contents laid out as clickable cells, and allow pinning a second
- * layer from the first one.
- */
 package com.xiaohe66.mc.meteor.lotus.modules;
 
 import com.xiaohe66.mc.meteor.lotus.event.ContainerTooltipTextEvent;
 import com.xiaohe66.mc.meteor.lotus.event.DrawMouseoverTooltipEvent;
 import com.xiaohe66.mc.meteor.lotus.event.IsPointOverSlotEvent;
 import com.xiaohe66.mc.meteor.lotus.util.HeItemUtils;
+
 import java.util.ArrayList;
-import java.util.List;
+
 import meteordevelopment.meteorclient.MeteorClient;
 import meteordevelopment.meteorclient.events.render.TooltipDataEvent;
 import meteordevelopment.meteorclient.settings.Setting;
@@ -24,39 +18,44 @@ import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.screen.ingame.HandledScreen;
-import net.minecraft.client.gui.tooltip.OrderedTextTooltipComponent;
 import net.minecraft.client.gui.tooltip.TooltipComponent;
 import net.minecraft.client.gui.tooltip.TooltipPositioner;
 import net.minecraft.component.DataComponentTypes;
 import net.minecraft.component.type.BundleContentsComponent;
 import net.minecraft.item.ItemStack;
+import net.minecraft.screen.ScreenHandler;
 import net.minecraft.screen.slot.Slot;
 import net.minecraft.text.Text;
 import org.joml.Vector2i;
 
-public class PinnedPreviewRenderer {
+/**
+ * 盒子／收納袋內容的固定預覽。
+ * 用設定的固定鍵把盒子釘住後，以 tooltip 形式顯示內容格，
+ * 並可再從第一層釘住第二層。
+ */
+public class BoxPreviewRenderer {
     private final Setting<Boolean> enabled;
     private final Setting<Keybind> pinKey;
     private final ItemStack[] containerStacks = new ItemStack[27];
     private Slot pinnedSlot;
-    private boolean keyPressed;
-    private final TooltipGrid firstGrid = new TooltipGrid();
-    private final TooltipGrid secondGrid = new TooltipGrid();
+    private boolean keyPressed = false;
+    private final BoxPreviewLayout firstGrid = new BoxPreviewLayout();
+    private final BoxPreviewLayout secondGrid = new BoxPreviewLayout();
     private int pinnedIndex = -1;
 
-    public PinnedPreviewRenderer(Setting<Boolean> enabled, Setting<Keybind> pinKey) {
+    public BoxPreviewRenderer(Setting<Boolean> enabled, Setting<Keybind> pinKey) {
         this.enabled = enabled;
         this.pinKey = pinKey;
     }
 
-    /** Cancels the vanilla container tooltip so the pinned preview can render instead. */
+    /** 取消原版容器 tooltip，改由固定預覽繪製。 */
     public void cancelTooltip(ContainerTooltipTextEvent event) {
         if (this.enabled.get() && MeteorClient.mc.currentScreen instanceof HandledScreen) {
             event.cancel();
         }
     }
 
-    /** Injects the shulker box / bundle contents image into Meteor's tooltip data event. */
+    /** 把盒子／收納袋內容圖塞進 Meteor 的 tooltip data 事件。 */
     public void onTooltipData(TooltipDataEvent event) {
         if (this.enabled.get() && MeteorClient.mc.currentScreen instanceof HandledScreen) {
             ItemStack stack = event.itemStack;
@@ -74,19 +73,20 @@ public class PinnedPreviewRenderer {
         }
     }
 
-    /** Full reset (pin cleared, key state cleared). */
+    /** 完整重置（清除固定、清除按鍵狀態）。 */
     public void reset() {
         this.clearPin();
         this.keyPressed = false;
     }
 
-    /** Forces the vanilla slot hover result while a pin is active. */
+    /** 固定期間強制原版的格子懸停結果。 */
     public void isPointOverSlot(IsPointOverSlotEvent event) {
         if (!this.enabled.get()) {
             this.clearPin();
         } else if (this.pinnedSlot != null) {
-            if (this.pinnedSlot.hasStack() && MeteorClient.mc.player.currentScreenHandler.slots.contains(this.pinnedSlot)) {
-                event.setResult(event.getSlot() == this.pinnedSlot && MeteorClient.mc.player.currentScreenHandler.getCursorStack().isEmpty());
+            ScreenHandler screenHandler = MeteorClient.mc.player.currentScreenHandler;
+            if (this.pinnedSlot.hasStack() && screenHandler.slots.contains(this.pinnedSlot)) {
+                event.setResult(event.getSlot() == this.pinnedSlot && screenHandler.getCursorStack().isEmpty());
                 event.cancel();
             } else {
                 this.clearPin();
@@ -94,7 +94,7 @@ public class PinnedPreviewRenderer {
         }
     }
 
-    /** Draws the pinned preview and cancels the vanilla mouse-over tooltip. */
+    /** 繪製固定預覽並取消原版的滑鼠懸停 tooltip。 */
     public void drawPinned(DrawMouseoverTooltipEvent event) {
         if (this.enabled.get() && this.pinnedSlot != null) {
             this.draw(event.getDrawContext(), event.getMouseX(), event.getMouseY());
@@ -114,7 +114,8 @@ public class PinnedPreviewRenderer {
                     this.pinnedIndex = -1;
                 }
             }
-            if (this.pinnedIndex < 0 || (!this.drawHovered(drawContext, this.secondGrid, mouseX, mouseY) && !this.secondGrid.isPointInTooltip(mouseX, mouseY))) {
+
+            if (this.pinnedIndex < 0 || !this.drawHovered(drawContext, this.secondGrid, mouseX, mouseY) && !this.secondGrid.isPointInTooltip(mouseX, mouseY)) {
                 this.drawHovered(drawContext, this.firstGrid, mouseX, mouseY);
             }
         } else {
@@ -131,7 +132,7 @@ public class PinnedPreviewRenderer {
         }
     }
 
-    /** Handles the pin key press while a container screen is open. */
+    /** 處理容器介面開啟時的固定鍵按下。 */
     public void updatePinned(int mouseX, int mouseY, Slot hoveredSlot) {
         Keybind key = this.pinKey.get();
         boolean pressed = key.isSet() && key.isPressed();
@@ -145,12 +146,12 @@ public class PinnedPreviewRenderer {
             } else if (this.pinnedIndex >= 0 && this.secondGrid.isPointInTooltip(mouseX, mouseY)) {
                 this.pinnedIndex = -1;
             } else {
-                SlotRect rect = this.findRect(this.firstGrid, mouseX, mouseY);
-                if (rect != null && this.isValidStack(rect.stack())) {
-                    if (this.pinnedIndex == rect.index()) {
+                BoxPreviewItemCell cell = this.findRect(this.firstGrid, mouseX, mouseY);
+                if (cell != null && this.isValidStack(cell.stack())) {
+                    if (this.pinnedIndex == cell.index()) {
                         this.pinnedIndex = -1;
                     } else {
-                        this.pinnedIndex = rect.index();
+                        this.pinnedIndex = cell.index();
                         this.secondGrid.x = mouseX;
                         this.secondGrid.y = mouseY;
                     }
@@ -159,32 +160,38 @@ public class PinnedPreviewRenderer {
                 }
             }
         }
+
         this.keyPressed = pressed;
     }
 
-    private void draw(DrawContext drawContext, TooltipGrid grid, ItemStack stack) {
+    private void draw(DrawContext drawContext, BoxPreviewLayout grid, ItemStack stack) {
         TextRenderer textRenderer = MeteorClient.mc.textRenderer;
         BundleContentsComponent bundle = stack.get(DataComponentTypes.BUNDLE_CONTENTS);
         boolean isBundle = !HeItemUtils.isShulkerBox(stack.getItem()) && bundle != null && !bundle.isEmpty();
-        ArrayList<TooltipComponent> components = new ArrayList<TooltipComponent>();
-        for (Text line : Screen.getTooltipFromItem(MeteorClient.mc, stack)) {
-            components.add(new OrderedTextTooltipComponent(line.asOrderedText()));
+        ArrayList<TooltipComponent> components = new ArrayList<>();
+
+        for (Text text : Screen.getTooltipFromItem(MeteorClient.mc, stack)) {
+            components.add(TooltipComponent.of(text.asOrderedText()));
         }
+
         if (isBundle) {
             components.add(new BundleTooltipComponent(this.toArray(bundle), bundle));
         } else {
             Utils.getItemsInContainerItem(stack, this.containerStacks);
             components.add(new ContainerTooltipComponent(this.containerStacks, Utils.getShulkerColor(stack)));
         }
+
         TooltipPositioner positioner = (screenWidth, screenHeight, mouseX, mouseY, tooltipWidth, tooltipHeight) -> {
             int tooltipX = grid.x + 12;
             int tooltipY = grid.y - 12;
             if (tooltipX + tooltipWidth > screenWidth) {
                 tooltipX = Math.max(tooltipX - 24 - tooltipWidth, 4);
             }
+
             if (tooltipY + tooltipHeight + 3 > screenHeight) {
                 tooltipY = screenHeight - tooltipHeight - 3;
             }
+
             grid.tx = tooltipX;
             grid.ty = tooltipY;
             grid.tw = tooltipWidth;
@@ -194,9 +201,11 @@ public class PinnedPreviewRenderer {
         drawContext.drawTooltipImmediately(textRenderer, components, grid.x, grid.y, positioner, stack.get(DataComponentTypes.TOOLTIP_STYLE));
         grid.rects.clear();
         int y = grid.ty;
-        for (int i = 0; i < components.size() - 1; ++i) {
+
+        for (int i = 0; i < components.size() - 1; i++) {
             y += components.get(i).getHeight(textRenderer) + (i == 0 ? 2 : 0);
         }
+
         if (isBundle) {
             this.buildBundleGrid(grid, bundle, y);
         } else {
@@ -204,61 +213,68 @@ public class PinnedPreviewRenderer {
         }
     }
 
-    private void buildShulkerGrid(TooltipGrid grid, int x, int y) {
-        for (int row = 0; row < 3; ++row) {
-            for (int col = 0; col < 9; ++col) {
+    private void buildShulkerGrid(BoxPreviewLayout grid, int x, int y) {
+        for (int row = 0; row < 3; row++) {
+            for (int col = 0; col < 9; col++) {
                 int index = row * 9 + col;
                 ItemStack stack = this.containerStacks[index];
                 if (stack != null && !stack.isEmpty()) {
-                    int sx = x + col * 18;
-                    int sy = y + row * 18;
-                    grid.rects.add(new SlotRect(sx, sy, 18, sx, sy, index, stack));
+                    int cellX = x + col * 18;
+                    int cellY = y + row * 18;
+                    grid.rects.add(new BoxPreviewItemCell(cellX, cellY, 18, cellX, cellY, index, stack));
                 }
             }
         }
     }
 
-    private void buildBundleGrid(TooltipGrid grid, BundleContentsComponent bundle, int y) {
-        List<ItemStack> stacks = bundle.stream().toList();
-        for (int i = 0; i < stacks.size(); ++i) {
-            int sx = grid.tx + 8 + i % 8 * 24;
-            int sy = y + 8 + i / 8 * 24;
-            grid.rects.add(new SlotRect(sx, sy, 24, sx + 4, sy + 4, i, stacks.get(i)));
+    private void buildBundleGrid(BoxPreviewLayout grid, BundleContentsComponent bundle, int y) {
+        for (int index = 0; index < bundle.size(); index++) {
+            int cellX = grid.tx + 8 + index % 8 * 24;
+            int cellY = y + 8 + index / 8 * 24;
+            grid.rects.add(new BoxPreviewItemCell(cellX, cellY, 24, cellX + 4, cellY + 4, index, bundle.get(index)));
         }
     }
 
-    private boolean drawHovered(DrawContext drawContext, TooltipGrid grid, int mouseX, int mouseY) {
-        SlotRect rect = this.findRect(grid, mouseX, mouseY);
-        if (rect == null) {
+    private boolean drawHovered(DrawContext drawContext, BoxPreviewLayout grid, int mouseX, int mouseY) {
+        BoxPreviewItemCell cell = this.findRect(grid, mouseX, mouseY);
+        if (cell == null) {
             return false;
         } else {
-            drawContext.fill(rect.fillX(), rect.fillY(), rect.fillX() + 16, rect.fillY() + 16, -2130706433);
-            drawContext.drawItemTooltip(MeteorClient.mc.textRenderer, rect.stack(), mouseX, mouseY);
+            drawContext.fill(cell.fillX(), cell.fillY(), cell.fillX() + 16, cell.fillY() + 16, -2130706433);
+            drawContext.drawItemTooltip(MeteorClient.mc.textRenderer, cell.stack(), mouseX, mouseY);
             return true;
         }
     }
 
-    private SlotRect findRect(TooltipGrid grid, int mouseX, int mouseY) {
-        for (SlotRect rect : grid.rects) {
-            if (mouseX >= rect.x() && mouseX < rect.x() + rect.size() && mouseY >= rect.y() && mouseY < rect.y() + rect.size()) {
-                return rect;
+    private BoxPreviewItemCell findRect(BoxPreviewLayout grid, int mouseX, int mouseY) {
+        for (BoxPreviewItemCell cell : grid.rects) {
+            if (mouseX >= cell.x() && mouseX < cell.x() + cell.size() && mouseY >= cell.y() && mouseY < cell.y() + cell.size()) {
+                return cell;
             }
         }
+
         return null;
     }
 
-    private ItemStack findStackByIndex(TooltipGrid grid, int index) {
-        for (SlotRect rect : grid.rects) {
-            if (rect.index() == index) {
-                return rect.stack();
+    private ItemStack findStackByIndex(BoxPreviewLayout grid, int index) {
+        for (BoxPreviewItemCell cell : grid.rects) {
+            if (cell.index() == index) {
+                return cell.stack();
             }
         }
+
         return null;
     }
 
     private ItemStack[] toArray(BundleContentsComponent bundle) {
-        List<ItemStack> stacks = bundle.stream().toList();
-        return stacks.toArray(new ItemStack[0]);
+        ItemStack[] stacks = new ItemStack[bundle.size()];
+        int index = 0;
+
+        for (ItemStack stack : bundle.iterate()) {
+            stacks[index++] = stack;
+        }
+
+        return stacks;
     }
 
     private void clearPin() {

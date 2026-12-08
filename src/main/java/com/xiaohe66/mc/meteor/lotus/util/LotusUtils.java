@@ -1,18 +1,18 @@
 package com.xiaohe66.mc.meteor.lotus.util;
 
 import com.xiaohe66.mc.meteor.lotus.mixin.KillAuraAccessor;
-import com.xiaohe66.mc.meteor.lotus.modules.Printer;
 import com.xiaohe66.mc.meteor.lotus.modules.LotusHelper;
+import com.xiaohe66.mc.meteor.lotus.modules.Printer;
+import java.io.File;
+import java.io.IOException;
+import java.util.Locale;
+import java.util.Set;
 import meteordevelopment.meteorclient.MeteorClient;
 import meteordevelopment.meteorclient.systems.modules.Modules;
 import meteordevelopment.meteorclient.systems.modules.combat.KillAura;
 import meteordevelopment.meteorclient.systems.modules.render.FreeLook;
 import meteordevelopment.meteorclient.utils.player.ChatUtils;
 import net.minecraft.client.network.ServerInfo;
-import java.io.File;
-import java.io.IOException;
-import java.util.Locale;
-import java.util.Set;
 
 public class LotusUtils {
     private static String serverId = "none";
@@ -34,13 +34,13 @@ public class LotusUtils {
     }
 
     public static void setServerId(boolean useAddress) {
-        ServerInfo serverData = MeteorClient.mc.getCurrentServerEntry();
-        if (serverData != null) {
+        ServerInfo serverInfo = MeteorClient.mc.getCurrentServerEntry();
+        if (serverInfo != null) {
             if (useAddress) {
                 String invalidChars = "[\\\\/:*?\"<>|]";
-                serverId = serverData.address.replaceAll(invalidChars, "_");
+                serverId = serverInfo.address.replaceAll(invalidChars, "_");
             } else {
-                serverId = serverData.name;
+                serverId = serverInfo.name;
             }
         } else if (MeteorClient.mc.getServer() != null) {
             serverId = MeteorClient.mc.getServer().getSaveProperties().getLevelName();
@@ -79,7 +79,7 @@ public class LotusUtils {
     public static void enableKillAura() {
         KillAura killAura = Modules.get().get(KillAura.class);
         if (!killAura.isActive()) {
-            ChatUtils.info("开启杀戮", new Object[0]);
+            ChatUtils.info("开启杀戮");
             KillAuraAccessor killAuraAccessor = (KillAuraAccessor)killAura;
             killAuraAccessor.getAutoSwitch().set(true);
             killAuraAccessor.getSwapBack().set(false);
@@ -90,7 +90,7 @@ public class LotusUtils {
     public static void disableKillAura() {
         KillAura killAura = Modules.get().get(KillAura.class);
         if (killAura.isActive()) {
-            ChatUtils.info("关闭杀戮", new Object[0]);
+            ChatUtils.info("关闭杀戮");
             killAura.toggle();
         }
     }
@@ -114,13 +114,24 @@ public class LotusUtils {
 
     public static void startPrinter() {
         Printer printer = Modules.get().get(Printer.class);
-        printer.startPrinting();
+        withExternalControl(printer, printer::startPrinting);
     }
 
     public static void stopPrinter() {
         Printer printer = Modules.get().get(Printer.class);
-        if (printer.isActive()) {
-            printer.toggle();
+        withExternalControl(printer, () -> {
+            if (printer.isActive()) {
+                printer.toggle();
+            }
+        });
+    }
+
+    private static void withExternalControl(Printer printer, Runnable action) {
+        printer.setExternallyControlled(true);
+        try {
+            action.run();
+        } finally {
+            printer.setExternallyControlled(false);
         }
     }
 }

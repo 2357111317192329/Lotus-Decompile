@@ -1,17 +1,5 @@
-/*
- * Decompiled with CFR 0.152.
- * 
- * Could not load the following classes:
- *  meteordevelopment.meteorclient.utils.player.ChatUtils
- *  net.minecraft.entity.passive.VillagerEntity
- *  net.minecraft.util.math.BlockPos
- *  net.minecraft.util.math.Direction
- *  net.minecraft.util.math.Vec3d
- *  net.minecraft.client.MinecraftClient
- */
 package com.xiaohe66.mc.meteor.lotus.modules.villager;
 
-import com.xiaohe66.mc.meteor.lotus.modules.villager.VillagerType;
 import java.util.UUID;
 import meteordevelopment.meteorclient.utils.player.ChatUtils;
 import net.minecraft.client.MinecraftClient;
@@ -50,10 +38,9 @@ public class VillagerEntityWarp {
 
     public VillagerEntity getVillager() {
         try {
-            return (VillagerEntity)VillagerEntityWarp.mc.world.getEntityLookup().get(this.uuid);
-        }
-        catch (Exception exception) {
-            ChatUtils.error((String)("获取村民状态异常 : " + exception.getMessage()), (Object[])new Object[0]);
+            return (VillagerEntity) mc.world.getEntityLookup().get(this.uuid);
+        } catch (Exception exception) {
+            ChatUtils.error("获取村民状态异常 : " + exception.getMessage());
             exception.printStackTrace();
             return null;
         }
@@ -103,4 +90,3 @@ public class VillagerEntityWarp {
         return this.workPos;
     }
 }
-
