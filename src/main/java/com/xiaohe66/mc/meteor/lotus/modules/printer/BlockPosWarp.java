@@ -1,6 +1,6 @@
 package com.xiaohe66.mc.meteor.lotus.modules.printer;
 
-import net.minecraft.util.math.BlockPos;
+import net.minecraft.core.BlockPos;
 
 public class BlockPosWarp {
     private final BlockPos blockPos;

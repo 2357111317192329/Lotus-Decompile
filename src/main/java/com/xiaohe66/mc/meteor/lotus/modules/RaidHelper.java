@@ -9,13 +9,13 @@ import meteordevelopment.meteorclient.settings.IntSetting;
 import meteordevelopment.meteorclient.settings.Setting;
 import meteordevelopment.meteorclient.utils.Utils;
 import meteordevelopment.orbit.EventHandler;
-import net.minecraft.component.DataComponentTypes;
-import net.minecraft.component.type.OminousBottleAmplifierComponent;
-import net.minecraft.entity.effect.StatusEffectInstance;
-import net.minecraft.entity.effect.StatusEffects;
-import net.minecraft.entity.player.PlayerInventory;
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.Items;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.component.OminousBottleAmplifier;
 
 public class RaidHelper extends BaseModule {
     private static final int MAX_PREPARE_TICKS = 10;
@@ -202,7 +202,7 @@ public class RaidHelper extends BaseModule {
 
     private void startDrinking() {
         LotusUtils.disableKillAura();
-        ItemStack stack = this.mc.player.getMainHandStack();
+        ItemStack stack = this.mc.player.getMainHandItem();
         if (!this.isUsableBottle(stack)) {
             this.warning("状态异常, 药不在主手上");
             return;
@@ -241,7 +241,7 @@ public class RaidHelper extends BaseModule {
             return false;
         }
 
-        ItemStack stack = this.mc.player.getMainHandStack();
+        ItemStack stack = this.mc.player.getMainHandItem();
         if (stack.isEmpty()) {
             return true;
         }
@@ -300,7 +300,7 @@ public class RaidHelper extends BaseModule {
     }
 
     private boolean isBottleInMainHand() {
-        return this.isUsableBottle(this.mc.player.getMainHandStack());
+        return this.isUsableBottle(this.mc.player.getMainHandItem());
     }
 
     private boolean hasAnyBottle() {
@@ -313,11 +313,11 @@ public class RaidHelper extends BaseModule {
 
     private int getBestBottleLevel() {
         int[] counts = new int[6];
-        PlayerInventory inventory = this.getPlayerInventory();
+        Inventory inventory = this.getPlayerInventory();
         int size = this.getPlayerMainSize();
 
         for (int slot = 0; slot < size; slot++) {
-            ItemStack stack = inventory.getStack(slot);
+            ItemStack stack = inventory.getItem(slot);
             if (this.isUsableBottle(stack)) {
                 counts[getBottleLevel(stack)] += stack.getCount();
             }
@@ -337,7 +337,7 @@ public class RaidHelper extends BaseModule {
     }
 
     private static int getBottleLevel(ItemStack stack) {
-        OminousBottleAmplifierComponent component = stack.get(DataComponentTypes.OMINOUS_BOTTLE_AMPLIFIER);
+        OminousBottleAmplifier component = stack.get(DataComponents.OMINOUS_BOTTLE_AMPLIFIER);
         return component == null ? -1 : component.value() + 1;
     }
 
@@ -360,7 +360,7 @@ public class RaidHelper extends BaseModule {
     }
 
     private void setPressed(boolean pressed) {
-        this.mc.options.useKey.setPressed(pressed);
+        this.mc.options.keyUse.setDown(pressed);
     }
 
     private boolean isOmenExpiringSoon() {
@@ -368,8 +368,8 @@ public class RaidHelper extends BaseModule {
     }
 
     private int getRaidOmenDuration() {
-        for (StatusEffectInstance effect : this.mc.player.getStatusEffects()) {
-            if (effect.getEffectType() == StatusEffects.RAID_OMEN) {
+        for (MobEffectInstance effect : this.mc.player.getActiveEffects()) {
+            if (effect.is(MobEffects.RAID_OMEN)) {
                 int duration = effect.getDuration();
                 return duration < 0 ? Integer.MAX_VALUE : duration;
             }
@@ -379,8 +379,8 @@ public class RaidHelper extends BaseModule {
     }
 
     private boolean hasBadOmen() {
-        for (StatusEffectInstance effect : this.mc.player.getStatusEffects()) {
-            if (effect.getEffectType() == StatusEffects.BAD_OMEN) {
+        for (MobEffectInstance effect : this.mc.player.getActiveEffects()) {
+            if (effect.is(MobEffects.BAD_OMEN)) {
                 return true;
             }
         }

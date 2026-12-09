@@ -9,15 +9,15 @@ import meteordevelopment.meteorclient.settings.BoolSetting;
 import meteordevelopment.meteorclient.settings.Setting;
 import meteordevelopment.meteorclient.settings.StringSetting;
 import meteordevelopment.orbit.EventHandler;
-import net.minecraft.block.entity.SignBlockEntity;
-import net.minecraft.block.entity.SignText;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.gui.screen.ingame.AbstractSignEditScreen;
-import net.minecraft.network.packet.Packet;
-import net.minecraft.network.packet.c2s.play.UpdateSignC2SPacket;
-import net.minecraft.text.MutableText;
-import net.minecraft.text.Text;
-import net.minecraft.util.DyeColor;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.inventory.AbstractSignEditScreen;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.network.protocol.Packet;
+import net.minecraft.network.protocol.game.ServerboundSignUpdatePacket;
+import net.minecraft.world.item.DyeColor;
+import net.minecraft.world.level.block.entity.SignBlockEntity;
+import net.minecraft.world.level.block.entity.SignText;
 import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -40,7 +40,7 @@ public class AutoSignPlus extends BaseModule {
     private final Setting<Boolean> onlyEmpty = sgGeneral.add(new BoolSetting.Builder().name("只填写空白牌子").defaultValue(true).build());
     private final Setting<Boolean> autoSubmit = sgGeneral.add(new BoolSetting.Builder().name("自动提交").description("自动提交告示牌文本，不需要手动点击确定").defaultValue(true).build());
     private final Setting<Boolean> syncSettings = sgGeneral.add(new BoolSetting.Builder().name("同步设置").description("手动编辑告示牌时，同步更新行文本设置").defaultValue(false).build());
-    private final Queue<UpdateSignC2SPacket> pendingPackets = new ArrayDeque<>();
+    private final Queue<ServerboundSignUpdatePacket> pendingPackets = new ArrayDeque<>();
 
     public AutoSignPlus() {
         super("L自动签名", "自动写牌子。${name}:玩家ID; $time{yyyy.MM.dd HH:mm}:时间可自定义表达式", 10);
@@ -62,13 +62,15 @@ public class AutoSignPlus extends BaseModule {
         SignBlockEntity sign = ((AbstractSignEditScreenAccessor) signEditScreen).meteor$getSign();
         if (this.onlyEmpty.get()) {
             SignText frontText = sign.getFrontText();
-            for (Text text : frontText.getMessages(false)) {
+            for (Component text : frontText.getMessages(false)) {
                 if (StringUtils.isNotBlank(text.getString())) {
                     return;
                 }
             }
         }
-        this.pendingPackets.add(new UpdateSignC2SPacket(sign.getPos(), true, this.format(this.line1.get()), this.format(this.line2.get()), this.format(this.line3.get()), this.format(this.line4.get())));
+        this.pendingPackets.add(
+            new ServerboundSignUpdatePacket(sign.getBlockPos(), true, this.format(this.line1.get()), this.format(this.line2.get()), this.format(this.line3.get()), this.format(this.line4.get()))
+        );
         event.cancel();
     }
 
@@ -76,7 +78,7 @@ public class AutoSignPlus extends BaseModule {
     private void onTick(TickEvent.Post event) {
         if (this.mc.player != null && !this.pendingPackets.isEmpty()) {
             if (this.checkAndDecrement()) {
-                this.mc.player.networkHandler.sendPacket(this.pendingPackets.poll());
+                this.mc.player.connection.send(this.pendingPackets.poll());
                 this.setDelay();
             }
         }
@@ -87,10 +89,10 @@ public class AutoSignPlus extends BaseModule {
         if (!this.syncSettings.get()) {
             return;
         }
-        if (event.packet instanceof UpdateSignC2SPacket updatePacket) {
+        if (event.packet instanceof ServerboundSignUpdatePacket updatePacket) {
             LOGGER.info("UpdateSignC2SPacket : {}", updatePacket);
-            if (updatePacket.isFront()) {
-                String[] lineTexts = updatePacket.getText();
+            if (updatePacket.isFrontText()) {
+                String[] lineTexts = updatePacket.getLines();
                 this.updateLine(this.line1, lineTexts, 0);
                 this.updateLine(this.line2, lineTexts, 1);
                 this.updateLine(this.line3, lineTexts, 2);
@@ -121,21 +123,21 @@ public class AutoSignPlus extends BaseModule {
         SignBlockEntity sign = ((AbstractSignEditScreenAccessor) signEditScreen).meteor$getSign();
         boolean allBlank = true;
         SignText frontText = sign.getFrontText();
-        Text[] messages = frontText.getMessages(false);
-        for (Text text : messages) {
+        Component[] messages = frontText.getMessages(false);
+        for (Component text : messages) {
             if (StringUtils.isNotBlank(text.getString())) {
                 allBlank = false;
             }
         }
         if (!this.onlyEmpty.get() || allBlank) {
-            Text[] lines = new Text[]{this.formatText(this.line1.get()), this.formatText(this.line2.get()), this.formatText(this.line3.get()), this.formatText(this.line4.get())};
+            Component[] lines = new Component[]{this.formatText(this.line1.get()), this.formatText(this.line2.get()), this.formatText(this.line3.get()), this.formatText(this.line4.get())};
             SignText signText = new SignText(lines, lines, DyeColor.BLACK, false);
             event.setSignText(signText);
         }
     }
 
-    private MutableText formatText(String text) {
-        return Text.literal(this.format(text));
+    private MutableComponent formatText(String text) {
+        return Component.literal(this.format(text));
     }
 
     private String format(String text) {

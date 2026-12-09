@@ -5,16 +5,16 @@ import com.xiaohe66.mc.meteor.lotus.util.HeInvUtils;
 import meteordevelopment.meteorclient.utils.misc.Names;
 import meteordevelopment.meteorclient.utils.player.InvUtils;
 import meteordevelopment.meteorclient.utils.player.SlotUtils;
-import net.minecraft.client.gui.screen.ingame.InventoryScreen;
-import net.minecraft.component.DataComponentTypes;
-import net.minecraft.component.type.BundleContentsComponent;
-import net.minecraft.entity.player.PlayerInventory;
-import net.minecraft.item.BundleItem;
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.Items;
-import net.minecraft.screen.PlayerScreenHandler;
-import net.minecraft.screen.slot.SlotActionType;
-import net.minecraft.text.Text;
+import net.minecraft.client.gui.screens.inventory.InventoryScreen;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.inventory.ContainerInput;
+import net.minecraft.world.inventory.InventoryMenu;
+import net.minecraft.world.item.BundleItem;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.component.BundleContents;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -51,11 +51,11 @@ public class AutoMapCopy extends StepModule {
         if (!this.identifyBundles()) {
             this.toggle();
         } else {
-            PlayerInventory inventory = this.getPlayerInventory();
+            Inventory inventory = this.getPlayerInventory();
             int singleMaps = 0;
             int emptyMapCount = 0;
             for (int slotIndex = 0; slotIndex < 36; slotIndex++) {
-                ItemStack stack = inventory.getStack(slotIndex);
+                ItemStack stack = inventory.getItem(slotIndex);
                 if (stack.getItem() == Items.MAP) {
                     emptyMapCount += stack.getCount();
                 } else if (stack.getItem() == Items.FILLED_MAP) {
@@ -80,7 +80,7 @@ public class AutoMapCopy extends StepModule {
                 this.toggle();
             } else {
                 this.warning("检查完成, 待复制[%s]张地图画", needed);
-                if (this.mc.player.currentScreenHandler instanceof PlayerScreenHandler) {
+                if (this.mc.player.containerMenu instanceof InventoryMenu) {
                     this.step = Steps.NEXT;
                 } else {
                     HeInvUtils.closeCurScreen();
@@ -118,18 +118,18 @@ public class AutoMapCopy extends StepModule {
 
     private void craftCopy() {
         if (this.ensureInventoryScreen()) {
-            PlayerScreenHandler playerHandler = this.mc.player.playerScreenHandler;
-            ItemStack stack = playerHandler.getSlot(0).getStack();
+            InventoryMenu playerHandler = this.mc.player.inventoryMenu;
+            ItemStack stack = playerHandler.getSlot(0).getItem();
             if (!stack.isEmpty()) {
                 InvUtils.shiftClick().slotId(0);
-            } else if (playerHandler.getSlot(1).getStack().isEmpty()) {
+            } else if (playerHandler.getSlot(1).getItem().isEmpty()) {
                 ItemStack singleStack = this.findPlayerStack(s -> s.getItem() == Items.FILLED_MAP && s.getCount() == 1);
                 if (singleStack.isEmpty()) {
                     this.step = Steps.NEXT;
                     return;
                 }
                 this.moveToContainerSlot(this.getCurPlayerSlot(), 1);
-            } else if (playerHandler.getSlot(2).getStack().isEmpty()) {
+            } else if (playerHandler.getSlot(2).getItem().isEmpty()) {
                 ItemStack emptyMap = this.findPlayerStack(s -> s.getItem() == Items.MAP);
                 if (emptyMap.isEmpty()) {
                     this.warning("空地图不足, 复制中断");
@@ -143,20 +143,20 @@ public class AutoMapCopy extends StepModule {
     }
 
     private void moveToContainerSlot(int slot, int containerSlotId) {
-        int syncId = this.mc.player.currentScreenHandler.syncId;
-        this.mc.interactionManager.clickSlot(syncId, SlotUtils.indexToId(slot), 0, SlotActionType.PICKUP, this.mc.player);
-        this.mc.interactionManager.clickSlot(syncId, containerSlotId, 0, SlotActionType.PICKUP, this.mc.player);
+        int syncId = this.mc.player.containerMenu.containerId;
+        this.mc.gameMode.handleContainerInput(syncId, SlotUtils.indexToId(slot), 0, ContainerInput.PICKUP, this.mc.player);
+        this.mc.gameMode.handleContainerInput(syncId, containerSlotId, 0, ContainerInput.PICKUP, this.mc.player);
     }
 
     private void distributeMaps(int slot) {
         if (this.ensureInventoryScreen()) {
             if (this.bundleSize(this.copiedBundle1) < 64 && this.bundleSize(this.copiedBundle2) < 64) {
-                int syncId = this.mc.player.currentScreenHandler.syncId;
+                int syncId = this.mc.player.containerMenu.containerId;
                 int slotId = SlotUtils.indexToId(slot);
-                this.mc.interactionManager.clickSlot(syncId, slotId, 1, SlotActionType.PICKUP, this.mc.player);
-                this.mc.interactionManager.clickSlot(syncId, SlotUtils.indexToId(this.copiedBundle1), 0, SlotActionType.PICKUP, this.mc.player);
-                this.mc.interactionManager.clickSlot(syncId, slotId, 0, SlotActionType.PICKUP, this.mc.player);
-                this.mc.interactionManager.clickSlot(syncId, SlotUtils.indexToId(this.copiedBundle2), 0, SlotActionType.PICKUP, this.mc.player);
+                this.mc.gameMode.handleContainerInput(syncId, slotId, 1, ContainerInput.PICKUP, this.mc.player);
+                this.mc.gameMode.handleContainerInput(syncId, SlotUtils.indexToId(this.copiedBundle1), 0, ContainerInput.PICKUP, this.mc.player);
+                this.mc.gameMode.handleContainerInput(syncId, slotId, 0, ContainerInput.PICKUP, this.mc.player);
+                this.mc.gameMode.handleContainerInput(syncId, SlotUtils.indexToId(this.copiedBundle2), 0, ContainerInput.PICKUP, this.mc.player);
                 this.setDelay();
             } else {
                 this.warning("已复制袋已满, 复制中断");
@@ -173,8 +173,8 @@ public class AutoMapCopy extends StepModule {
     }
 
     private boolean ensureInventoryScreen() {
-        if (this.mc.player.currentScreenHandler instanceof PlayerScreenHandler) {
-            if (!(this.mc.currentScreen instanceof InventoryScreen)) {
+        if (this.mc.player.containerMenu instanceof InventoryMenu) {
+            if (!(this.mc.screen instanceof InventoryScreen)) {
                 this.mc.setScreen(new InventoryScreen(this.mc.player));
             }
             return true;
@@ -186,10 +186,10 @@ public class AutoMapCopy extends StepModule {
     }
 
     private boolean identifyBundles() {
-        PlayerInventory inventory = this.getPlayerInventory();
+        Inventory inventory = this.getPlayerInventory();
         ArrayList<Integer> bundleSlots = new ArrayList<>();
         for (int slotIndex = 0; slotIndex < 36; slotIndex++) {
-            if (inventory.getStack(slotIndex).getItem() instanceof BundleItem) {
+            if (inventory.getItem(slotIndex).getItem() instanceof BundleItem) {
                 bundleSlots.add(slotIndex);
             }
         }
@@ -200,9 +200,9 @@ public class AutoMapCopy extends StepModule {
         int slot1 = bundleSlots.get(0);
         int slot2 = bundleSlots.get(1);
         int slot3 = bundleSlots.get(2);
-        Set<Object> set1 = this.bundleSet(inventory.getStack(slot1));
-        Set<Object> set2 = this.bundleSet(inventory.getStack(slot2));
-        Set<Object> set3 = this.bundleSet(inventory.getStack(slot3));
+        Set<Object> set1 = this.bundleSet(inventory.getItem(slot1));
+        Set<Object> set2 = this.bundleSet(inventory.getItem(slot2));
+        Set<Object> set3 = this.bundleSet(inventory.getItem(slot3));
         int overlap12 = this.intersectionCount(set1, set2);
         int overlap13 = this.intersectionCount(set1, set3);
         int overlap23 = this.intersectionCount(set2, set3);
@@ -249,10 +249,10 @@ public class AutoMapCopy extends StepModule {
 
     private Set<Object> bundleSet(ItemStack stack) {
         HashSet<Object> elements = new HashSet<>();
-        BundleContentsComponent component = stack.get(DataComponentTypes.BUNDLE_CONTENTS);
+        BundleContents component = stack.get(DataComponents.BUNDLE_CONTENTS);
         if (component != null) {
-            for (ItemStack content : component.iterate()) {
-                elements.add(content.getItem() == Items.FILLED_MAP ? content.get(DataComponentTypes.MAP_ID) : content.getItem());
+            for (ItemStack content : component.itemCopyStream().toList()) {
+                elements.add(content.getItem() == Items.FILLED_MAP ? content.get(DataComponents.MAP_ID) : content.getItem());
             }
         }
         return elements;
@@ -269,12 +269,12 @@ public class AutoMapCopy extends StepModule {
     }
 
     private int filledMapCountInBundle(int slot) {
-        BundleContentsComponent component = this.getItemStack(slot).get(DataComponentTypes.BUNDLE_CONTENTS);
+        BundleContents component = this.getItemStack(slot).get(DataComponents.BUNDLE_CONTENTS);
         if (component == null) {
             return 0;
         }
         int count = 0;
-        for (ItemStack content : component.iterate()) {
+        for (ItemStack content : component.itemCopyStream().toList()) {
             if (content.getItem() == Items.FILLED_MAP) {
                 count += content.getCount();
             }
@@ -283,12 +283,12 @@ public class AutoMapCopy extends StepModule {
     }
 
     private int bundleSize(int slot) {
-        BundleContentsComponent component = this.getItemStack(slot).get(DataComponentTypes.BUNDLE_CONTENTS);
+        BundleContents component = this.getItemStack(slot).get(DataComponents.BUNDLE_CONTENTS);
         if (component == null) {
             return 0;
         }
         int count = 0;
-        for (ItemStack content : component.iterate()) {
+        for (ItemStack content : component.itemCopyStream().toList()) {
             count += content.getCount();
         }
         return count;
@@ -296,14 +296,15 @@ public class AutoMapCopy extends StepModule {
 
     private void finish() {
         HeInvUtils.closeCurScreen();
-        if (this.mc.currentScreen != null) {
-            this.mc.currentScreen.close();
+        if (this.mc.screen != null) {
+            this.mc.screen.onClose();
+            this.mc.setScreen(null);
         }
         this.toggle();
     }
 
     private static String getName(ItemStack stack) {
-        Text customName = stack.getCustomName();
+        Component customName = stack.get(DataComponents.CUSTOM_NAME);
         return customName == null ? Names.get(stack) : customName.getString();
     }
 }

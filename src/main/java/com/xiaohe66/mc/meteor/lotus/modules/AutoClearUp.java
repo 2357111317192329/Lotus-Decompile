@@ -41,16 +41,16 @@ import meteordevelopment.meteorclient.settings.StringSetting;
 import meteordevelopment.meteorclient.systems.modules.Module;
 import meteordevelopment.meteorclient.utils.misc.Names;
 import meteordevelopment.meteorclient.utils.player.InvUtils;
-import net.minecraft.block.BlockState;
-import net.minecraft.block.ShulkerBoxBlock;
-import net.minecraft.entity.ItemEntity;
-import net.minecraft.item.Item;
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.Items;
-import net.minecraft.nbt.NbtCompound;
-import net.minecraft.nbt.NbtElement;
-import net.minecraft.nbt.NbtList;
-import net.minecraft.util.math.BlockPos;
+import net.minecraft.core.BlockPos;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.Tag;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.ShulkerBoxBlock;
+import net.minecraft.world.level.block.state.BlockState;
 
 public class AutoClearUp extends WarehouseModule {
     private final Setting<Integer> scanRange = sgGeneral.add(new IntSetting.Builder()
@@ -161,7 +161,7 @@ public class AutoClearUp extends WarehouseModule {
     private void doInit(Boolean condition) {
         if (Boolean.TRUE.equals(condition)) {
             this.initSetting.set(false);
-            if (this.mc.player != null && this.mc.world != null) {
+            if (this.mc.player != null && this.mc.level != null) {
                 boolean initialized = this.initWarehouse();
                 if (!initialized) {
                     this.clearWarehouse();
@@ -195,17 +195,17 @@ public class AutoClearUp extends WarehouseModule {
     }
 
     private void dispatch() {
-        List<ItemEntity> itemEntities = this.mc.world
-            .getEntitiesByClass(ItemEntity.class, this.mc.player.getBoundingBox().expand(5.0), value -> HeItemUtils.isShulkerBox(value.getStack().getItem()));
+        List<ItemEntity> itemEntities = this.mc.level
+            .getEntitiesOfClass(ItemEntity.class, this.mc.player.getBoundingBox().inflate(5.0), value -> HeItemUtils.isShulkerBox(value.getItem().getItem()));
         if (!itemEntities.isEmpty()) {
             ItemEntity itemEntity = itemEntities.getFirst();
             BlockPos blockPos = null;
             if (itemEntity.getY() != this.mc.player.getBlockY()) {
-                blockPos = HePosUtils.getBlockPos(itemEntity.getEntityPos());
+                blockPos = HePosUtils.getBlockPos(itemEntity.position());
             }
 
             if (blockPos == null) {
-                blockPos = itemEntity.getBlockPos();
+                blockPos = itemEntity.blockPosition();
             }
 
             this.gotoTargetIfNeed(blockPos, 0, Steps.NEXT, "捡kit");
@@ -389,7 +389,7 @@ public class AutoClearUp extends WarehouseModule {
         if (this.operationCounter >= this.operationCount.get()) {
             this.delayNext(Steps.NEXT);
         } else {
-            BlockState blockState = this.mc.world.getBlockState(this.sortPos.getKitPos());
+            BlockState blockState = this.mc.level.getBlockState(this.sortPos.getKitPos());
             if (blockState.isAir()) {
                 this.delayNext(Steps.PLACE_KIT);
             } else if (!(blockState.getBlock() instanceof ShulkerBoxBlock)) {
@@ -417,7 +417,7 @@ public class AutoClearUp extends WarehouseModule {
     }
 
     private void putMappedItem() {
-        BlockState blockState = this.mc.world.getBlockState(this.currentKit.getKitPos());
+        BlockState blockState = this.mc.level.getBlockState(this.currentKit.getKitPos());
         if (blockState.isAir()) {
             this.delayNext(Steps.PLACE_EMPTY_KIT);
         } else if (!(blockState.getBlock() instanceof ShulkerBoxBlock)) {
@@ -465,9 +465,9 @@ public class AutoClearUp extends WarehouseModule {
     }
 
     @Override
-    public NbtCompound toTag() {
-        NbtCompound nbtCompound = super.toTag();
-        NbtList nbtList = new NbtList();
+    public CompoundTag toTag() {
+        CompoundTag nbtCompound = super.toTag();
+        ListTag nbtList = new ListTag();
 
         for (ClearUpMapping mapping : this.mappings.values()) {
             nbtList.add(mapping.toTag());
@@ -478,14 +478,14 @@ public class AutoClearUp extends WarehouseModule {
     }
 
     @Override
-    public Module fromTag(NbtCompound nbtCompound) {
+    public Module fromTag(CompoundTag nbtCompound) {
         super.fromTag(nbtCompound);
         if (nbtCompound.contains("clearUpMappings")) {
-            NbtList nbtList = nbtCompound.getListOrEmpty("clearUpMappings");
+            ListTag nbtList = nbtCompound.getListOrEmpty("clearUpMappings");
             this.mappings.clear();
 
-            for (NbtElement nbtElement : nbtList) {
-                if (nbtElement instanceof NbtCompound elementCompound) {
+            for (Tag nbtElement : nbtList) {
+                if (nbtElement instanceof CompoundTag elementCompound) {
                     ClearUpMapping mapping = new ClearUpMapping().loadFromTag(elementCompound);
                     this.mappings.put(mapping.getTargetItem(), mapping);
                 }
@@ -508,7 +508,7 @@ public class AutoClearUp extends WarehouseModule {
 
         for (ClearUpMapping mapping : new ArrayList<>(this.mappings.values())) {
             Item item = mapping.getTargetItem();
-            ItemStack stack = mapping.getTargetItem().getDefaultStack();
+            ItemStack stack = mapping.getTargetItem().getDefaultInstance();
             wTable.add(guiTheme.item(stack));
             WButton wButton = wTable.add(guiTheme.button(Names.get(mapping.getTargetItem()))).expandX().widget();
             wButton.action = () -> {

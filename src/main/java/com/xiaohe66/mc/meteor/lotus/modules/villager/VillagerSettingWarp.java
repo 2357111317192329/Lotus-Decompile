@@ -11,9 +11,9 @@ import meteordevelopment.meteorclient.settings.ItemListSetting;
 import meteordevelopment.meteorclient.settings.Setting;
 import meteordevelopment.meteorclient.settings.SettingGroup;
 import meteordevelopment.meteorclient.settings.Settings;
-import net.minecraft.enchantment.Enchantment;
-import net.minecraft.item.Item;
-import net.minecraft.registry.RegistryKey;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.enchantment.Enchantment;
 
 public class VillagerSettingWarp {
     private final Setting<Boolean> openSetting;
@@ -22,7 +22,7 @@ public class VillagerSettingWarp {
     private final Setting<List<Item>> buyItemSetting;
     private final Setting<Integer> supplyQty;
     private final Setting<Integer> maxMoenySetting;
-    private final Setting<Set<RegistryKey<Enchantment>>> buyEnchantmentSetting;
+    private final Setting<Set<ResourceKey<Enchantment>>> buyEnchantmentSetting;
 
     public VillagerSettingWarp(Settings settings, SettingGroup settingGroup, String text, VillagerType villagerType, int number) {
         this.openSetting = settingGroup.add(new BoolSetting.Builder()
@@ -69,7 +69,7 @@ public class VillagerSettingWarp {
         Setting<List<Item>> buyItemSetting,
         Setting<Integer> supplyQty,
         Setting<Integer> maxMoenySetting,
-        Setting<Set<RegistryKey<Enchantment>>> buyEnchantmentSetting
+        Setting<Set<ResourceKey<Enchantment>>> buyEnchantmentSetting
     ) {
         this.itemGroup = itemGroup;
         this.openSetting = openSetting;
@@ -104,7 +104,7 @@ public class VillagerSettingWarp {
         return this.maxMoenySetting.get();
     }
 
-    public Set<RegistryKey<Enchantment>> getBuyEnchantment() {
+    public Set<ResourceKey<Enchantment>> getBuyEnchantment() {
         return this.getType() == VillagerType.图书管理员 ? this.buyEnchantmentSetting.get() : Collections.emptySet();
     }
 }

@@ -5,9 +5,9 @@ import java.util.Collections;
 import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
-import net.minecraft.enchantment.Enchantment;
-import net.minecraft.enchantment.Enchantments;
-import net.minecraft.registry.RegistryKey;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.world.item.enchantment.Enchantment;
+import net.minecraft.world.item.enchantment.Enchantments;
 
 public enum AutoEnchantmentType {
     自定义(),
@@ -43,10 +43,10 @@ public enum AutoEnchantmentType {
         Enchantments.MENDING
     );
 
-    private final Set<RegistryKey<Enchantment>> enchantments;
+    private final Set<ResourceKey<Enchantment>> enchantments;
 
     @SafeVarargs
-    private AutoEnchantmentType(RegistryKey<Enchantment>... enchantments) {
+    private AutoEnchantmentType(ResourceKey<Enchantment>... enchantments) {
         if (enchantments != null && enchantments.length > 0) {
             this.enchantments = Arrays.stream(enchantments).filter(Objects::nonNull).collect(Collectors.toSet());
         } else {
@@ -54,7 +54,7 @@ public enum AutoEnchantmentType {
         }
     }
 
-    public Set<RegistryKey<Enchantment>> getAll() {
+    public Set<ResourceKey<Enchantment>> getAll() {
         return this.enchantments;
     }
 }

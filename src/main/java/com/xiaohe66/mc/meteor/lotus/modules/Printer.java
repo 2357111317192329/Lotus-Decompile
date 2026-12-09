@@ -35,25 +35,25 @@ import meteordevelopment.meteorclient.utils.render.color.Color;
 import meteordevelopment.meteorclient.utils.render.color.SettingColor;
 import meteordevelopment.meteorclient.utils.world.BlockUtils;
 import meteordevelopment.orbit.EventHandler;
-import net.minecraft.block.Block;
-import net.minecraft.block.BlockState;
-import net.minecraft.block.Blocks;
-import net.minecraft.block.ChestBlock;
-import net.minecraft.block.PlantBlock;
-import net.minecraft.block.SlabBlock;
-import net.minecraft.block.StairsBlock;
-import net.minecraft.block.enums.ChestType;
-import net.minecraft.block.enums.SlabType;
-import net.minecraft.item.BlockItem;
-import net.minecraft.item.Item;
-import net.minecraft.state.property.EnumProperty;
-import net.minecraft.state.property.Properties;
-import net.minecraft.state.property.Property;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Direction;
-import net.minecraft.util.math.Vec3d;
-import net.minecraft.util.math.Direction.Axis;
-import net.minecraft.util.shape.VoxelShape;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.ChestBlock;
+import net.minecraft.world.level.block.SlabBlock;
+import net.minecraft.world.level.block.StairBlock;
+import net.minecraft.world.level.block.VegetationBlock;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.block.state.properties.ChestType;
+import net.minecraft.world.level.block.state.properties.EnumProperty;
+import net.minecraft.world.level.block.state.properties.Property;
+import net.minecraft.world.level.block.state.properties.SlabType;
+import net.minecraft.core.Direction.Axis;
+import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.shapes.VoxelShape;
 import fi.dy.masa.litematica.data.DataManager;
 import fi.dy.masa.litematica.world.SchematicWorldHandler;
 import fi.dy.masa.litematica.world.WorldSchematic;
@@ -295,7 +295,7 @@ public class Printer extends BaseModule {
     private void updateMovement() {
         if (this.freeLookMovement.get()) {
             FreeLook freeLook = Modules.get().get(FreeLook.class);
-            float yaw = freeLook.isActive() ? freeLook.cameraYaw : this.mc.player.getYaw();
+            float yaw = freeLook.isActive() ? freeLook.cameraYaw : this.mc.player.getYRot();
             this.movementHandler.update(yaw);
         }
     }
@@ -328,18 +328,18 @@ public class Printer extends BaseModule {
                 boolean placed;
                 if (blockToPlace instanceof SlabBlock) {
                     placed = HeBlockUtils.placeSlab(blockPos, stateToPlace);
-                } else if (blockToPlace instanceof StairsBlock) {
+                } else if (blockToPlace instanceof StairBlock) {
                     placed = HeBlockUtils.placeStairs(blockPos, stateToPlace);
                 } else if (blockState.requiresSneaking()) {
                     placed = clickPlace(blockState, blockPos);
                 } else if (HeBlockUtils.isTorch(blockToPlace)) {
                     placed = HeBlockUtils.placeTorch(blockPos, stateToPlace);
-                } else if (properties.contains(Properties.FACING)) {
-                    placed = placeDirectional(stateToPlace, blockToPlace, blockPos, Properties.FACING, blockState.getClickDirection());
-                } else if (properties.contains(Properties.HOPPER_FACING)) {
+                } else if (properties.contains(BlockStateProperties.FACING)) {
+                    placed = placeDirectional(stateToPlace, blockToPlace, blockPos, BlockStateProperties.FACING, blockState.getClickDirection());
+                } else if (properties.contains(BlockStateProperties.FACING_HOPPER)) {
                     placed = HeBlockUtils.placeHopper(blockPos, stateToPlace);
-                } else if (properties.contains(Properties.HORIZONTAL_FACING)) {
-                    placed = placeDirectional(stateToPlace, blockToPlace, blockPos, Properties.HORIZONTAL_FACING, blockState.getClickDirection());
+                } else if (properties.contains(BlockStateProperties.HORIZONTAL_FACING)) {
+                    placed = placeDirectional(stateToPlace, blockToPlace, blockPos, BlockStateProperties.HORIZONTAL_FACING, blockState.getClickDirection());
                 } else {
                     placed = clickPlace(blockState, blockPos);
                 }
@@ -361,7 +361,7 @@ public class Printer extends BaseModule {
     }
 
     private static boolean placeDirectional(BlockState blockState, Block block, BlockPos blockPos, EnumProperty<Direction> property, Direction clickDirection) {
-        Direction blockFacing = blockState.get(property);
+        Direction blockFacing = blockState.getValue(property);
         Direction faceDirection = HeBlockUtils.isObserverOrHopper(block) ? blockFacing : blockFacing.getOpposite();
         return clickDirection != null ? HeBlockUtils.placeBlock(blockPos, faceDirection, clickDirection) : HeBlockUtils.placeBlock(blockPos, faceDirection);
     }
@@ -379,7 +379,7 @@ public class Printer extends BaseModule {
                 if (blockPos.getY() <= DataManager.getRenderLayerRange().getLayerMax()) {
                     BlockState targetState = blockState.getTargetState();
                     if (this.printerMode.get() == PrinterMode.防刷怪) {
-                        boolean isPlant = targetState.getBlock() instanceof PlantBlock;
+                        boolean isPlant = targetState.getBlock() instanceof VegetationBlock;
                         if (!targetState.isAir() && !isPlant || this.antiMobBlocks.get().contains(targetState.getBlock())) {
                             continue;
                         }
@@ -387,7 +387,7 @@ public class Printer extends BaseModule {
                         continue;
                     }
 
-                    if ((this.placeCooldown.get() == 0 || !this.placeCooldownMap.containsKey(blockPos)) && targetState.isReplaceable()) {
+                    if ((this.placeCooldown.get() == 0 || !this.placeCooldownMap.containsKey(blockPos)) && targetState.canBeReplaced()) {
                         for (BlockState candidateState : blockState.getCandidateStates()) {
                             if (candidateState != null && !candidateState.isAir()) {
                                 Block block = candidateState.getBlock();
@@ -397,7 +397,7 @@ public class Printer extends BaseModule {
                                         && HeInvUtils.hasItem(item)
                                         && !HePosUtils.isEntityInside(blockPos, candidateState)
                                         && !this.isOtherChestOutOfReach(blockState, candidateState)
-                                        && (!candidateState.getProperties().contains(Properties.HOPPER_FACING) || HeBlockUtils.getHopperClickPoint(blockPos, candidateState) != null)) {
+                                        && (!candidateState.getProperties().contains(BlockStateProperties.FACING_HOPPER) || HeBlockUtils.getHopperClickPoint(blockPos, candidateState) != null)) {
                                         rayCheckLeft--;
                                         Direction clickDirection = HeBlockUtils.getPlaceSide(blockPos, this.printingRange.get(), 0.0);
                                         if (clickDirection != null) {
@@ -424,7 +424,7 @@ public class Printer extends BaseModule {
     private boolean isOtherChestOutOfReach(PrinterBlockState blockState, BlockState targetState) {
         BlockPos otherChestPos = this.getOtherChestPos(blockState.getBlockPos(), targetState);
         if (otherChestPos != null && this.isChestSlotBlocked(otherChestPos, targetState)) {
-            double squaredDistance = this.mc.player.getEyePos().squaredDistanceTo(Vec3d.ofCenter(otherChestPos));
+            double squaredDistance = this.mc.player.getEyePosition().distanceToSqr(Vec3.atCenterOf(otherChestPos));
             return blockState.getDistance() < squaredDistance;
         } else {
             return false;
@@ -436,41 +436,41 @@ public class Printer extends BaseModule {
             return null;
         }
 
-        ChestType chestType = targetState.get(ChestBlock.CHEST_TYPE);
+        ChestType chestType = targetState.getValue(ChestBlock.TYPE);
         if (chestType == ChestType.SINGLE) {
             return null;
         }
 
-        Direction facing = targetState.get(ChestBlock.FACING);
-        Direction otherDirection = chestType == ChestType.LEFT ? facing.rotateYClockwise() : facing.rotateYCounterclockwise();
-        return blockPos.offset(otherDirection);
+        Direction facing = targetState.getValue(ChestBlock.FACING);
+        Direction otherDirection = chestType == ChestType.LEFT ? facing.getClockWise() : facing.getCounterClockWise();
+        return blockPos.relative(otherDirection);
     }
 
     private boolean isChestSlotBlocked(BlockPos otherChestPos, BlockState targetState) {
-        BlockState currentState = this.mc.world.getBlockState(otherChestPos);
-        return !(currentState.getBlock() instanceof ChestBlock) ? true : currentState.get(ChestBlock.FACING) != targetState.get(ChestBlock.FACING);
+        BlockState currentState = this.mc.level.getBlockState(otherChestPos);
+        return !(currentState.getBlock() instanceof ChestBlock) ? true : currentState.getValue(ChestBlock.FACING) != targetState.getValue(ChestBlock.FACING);
     }
 
     private List<PrinterBlockState> getAntiMobPlaceBlocks() {
         List<Block> blocks = this.antiMobBlocks.get();
         List<BlockState> candidateStates = blocks.stream()
-            .<BlockState>map(Block::getDefaultState)
-            .map(state -> state.getBlock() instanceof SlabBlock ? state.with(SlabBlock.TYPE, SlabType.BOTTOM) : state)
+            .<BlockState>map(Block::defaultBlockState)
+            .map(state -> state.getBlock() instanceof SlabBlock ? state.setValue(SlabBlock.TYPE, SlabType.BOTTOM) : state)
             .toList();
         int range = (int)Math.ceil(this.printingRange.get());
         double maxSquaredDistance = this.printingRange.get() * this.printingRange.get();
         List<PrinterBlockState> result = new ArrayList<>();
-        BlockPos playerPos = this.mc.player.getBlockPos();
+        BlockPos playerPos = this.mc.player.blockPosition();
 
         for (int x = -range; x <= range; x++) {
             for (int z = -range; z <= range; z++) {
                 int foundY = Integer.MAX_VALUE;
 
                 for (int y = 1; y >= -range; y--) {
-                    BlockPos blockPos = playerPos.add(x, y, z);
-                    BlockState state = this.mc.world.getBlockState(blockPos);
+                    BlockPos blockPos = playerPos.offset(x, y, z);
+                    BlockState state = this.mc.level.getBlockState(blockPos);
                     if (HeBlockUtils.isReplaceable(state, blockPos)) {
-                        BlockState belowState = this.mc.world.getBlockState(blockPos.down());
+                        BlockState belowState = this.mc.level.getBlockState(blockPos.below());
                         if (HeBlockUtils.isSolid(belowState) && BlockUtils.isValidSpawnBlock(belowState) && (HeBlockUtils.isAboveClear(blockPos) || this.antiSmallMobs.get())) {
                             foundY = y;
                             break;
@@ -479,12 +479,12 @@ public class Printer extends BaseModule {
                 }
 
                 if (foundY != Integer.MAX_VALUE) {
-                    BlockPos blockPos = playerPos.add(x, foundY, z);
-                    double squaredDistance = this.mc.player.getEyePos().squaredDistanceTo(Vec3d.ofCenter(blockPos));
+                    BlockPos blockPos = playerPos.offset(x, foundY, z);
+                    double squaredDistance = this.mc.player.getEyePosition().distanceToSqr(Vec3.atCenterOf(blockPos));
                     if (!(squaredDistance > maxSquaredDistance)) {
                         PrinterBlockState blockState = new PrinterBlockState(blockPos, squaredDistance);
                         blockState.setCandidateStates(candidateStates);
-                        blockState.setTargetState(this.mc.world.getBlockState(blockPos));
+                        blockState.setTargetState(this.mc.level.getBlockState(blockPos));
                         blockState.setRequiresSneaking(true);
                         result.add(blockState);
                     }
@@ -509,15 +509,15 @@ public class Printer extends BaseModule {
             return result;
         }
 
-        BlockPos playerPos = this.mc.player.getBlockPos();
+        BlockPos playerPos = this.mc.player.blockPosition();
         BlockPos centerPos = new BlockPos(playerPos.getX(), this.platformY, playerPos.getZ());
-        Vec3d eyePos = this.mc.player.getEyePos();
+        Vec3 eyePos = this.mc.player.getEyePosition();
         double maxSquaredDistance = this.printingRange.get() * this.printingRange.get();
         List<Block> blocks = this.platformBlocks.get();
         SlabType slabType = this.topSlab.get() ? SlabType.TOP : SlabType.BOTTOM;
         List<BlockState> candidateStates = blocks.stream()
-            .<BlockState>map(Block::getDefaultState)
-            .map(state -> state.getBlock() instanceof SlabBlock ? state.with(SlabBlock.TYPE, slabType) : state)
+            .<BlockState>map(Block::defaultBlockState)
+            .map(state -> state.getBlock() instanceof SlabBlock ? state.setValue(SlabBlock.TYPE, slabType) : state)
             .toList();
         int range = this.printingRange.get().intValue();
         int endX = centerPos.getX() + range;
@@ -527,10 +527,10 @@ public class Printer extends BaseModule {
 
             for (int z = centerPos.getZ() - range; z <= endZ; z++) {
                 BlockPos blockPos = new BlockPos(x, centerPos.getY(), z);
-                double squaredDistance = eyePos.squaredDistanceTo(blockPos.toCenterPos());
+                double squaredDistance = eyePos.distanceToSqr(blockPos.getCenter());
                 if (!(squaredDistance > maxSquaredDistance)) {
                     PrinterBlockState blockState = new PrinterBlockState(blockPos, squaredDistance);
-                    BlockState targetState = this.mc.world.getBlockState(blockPos);
+                    BlockState targetState = this.mc.level.getBlockState(blockPos);
                     blockState.setCandidateStates(candidateStates);
                     blockState.setTargetState(targetState);
                     blockState.setRequiresSneaking(true);
@@ -544,25 +544,25 @@ public class Printer extends BaseModule {
     }
 
     private Integer getPlatformCenterPos() {
-        if (this.mc.player == null || this.mc.world == null) {
+        if (this.mc.player == null || this.mc.level == null) {
             return null;
         }
 
-        Vec3d playerPos = this.mc.player.getEntityPos();
-        BlockPos blockPos = this.mc.player.getBlockPos();
-        int offsetX = playerPos.getX() < blockPos.getX() + 0.5 ? -1 : 1;
-        int offsetZ = playerPos.getZ() < blockPos.getZ() + 0.5 ? -1 : 1;
+        Vec3 playerPos = this.mc.player.position();
+        BlockPos blockPos = this.mc.player.blockPosition();
+        int offsetX = playerPos.x() < blockPos.getX() + 0.5 ? -1 : 1;
+        int offsetZ = playerPos.z() < blockPos.getZ() + 0.5 ? -1 : 1;
         ArrayList<BlockPos> positions = new ArrayList<>(4);
         positions.add(blockPos);
-        positions.add(blockPos.add(offsetX, 0, 0));
-        positions.add(blockPos.add(0, 0, offsetZ));
-        positions.add(blockPos.add(offsetX, 0, offsetZ));
+        positions.add(blockPos.offset(offsetX, 0, 0));
+        positions.add(blockPos.offset(0, 0, offsetZ));
+        positions.add(blockPos.offset(offsetX, 0, offsetZ));
         Integer result = null;
 
         for (BlockPos standPos : positions) {
             for (int y = 0; y >= -5; y--) {
                 BlockPos pos = new BlockPos(standPos.getX(), blockPos.getY() + y, standPos.getZ());
-                if (this.isOnPlatform(this.mc.world.getBlockState(pos), pos, playerPos.getY())) {
+                if (this.isOnPlatform(this.mc.level.getBlockState(pos), pos, playerPos.y())) {
                     if (result == null || pos.getY() > result) {
                         result = pos.getY();
                     }
@@ -576,8 +576,8 @@ public class Printer extends BaseModule {
 
     private boolean isOnPlatform(BlockState blockState, BlockPos blockPos, double playerY) {
         if (!blockState.isAir() && blockState.getFluidState().isEmpty()) {
-            VoxelShape shape = blockState.getCollisionShape(this.mc.world, blockPos);
-            return !shape.isEmpty() && blockPos.getY() + shape.getMax(Axis.Y) <= playerY + 1.0E-4;
+            VoxelShape shape = blockState.getCollisionShape(this.mc.level, blockPos);
+            return !shape.isEmpty() && blockPos.getY() + shape.max(Axis.Y) <= playerY + 1.0E-4;
         } else {
             return false;
         }
@@ -592,13 +592,13 @@ public class Printer extends BaseModule {
             positions = this.blockPosSupplier.get();
         } else {
             int size = range * 2 + 1;
-            BlockPos playerPos = this.mc.player.getBlockPos();
+            BlockPos playerPos = this.mc.player.blockPosition();
             positions = new ArrayList<>(size * size * size);
 
             for (int y = -range; y < range; y++) {
                 for (int x = -range; x <= range; x++) {
                     for (int z = -range; z <= range; z++) {
-                        positions.add(playerPos.add(x, y, z));
+                        positions.add(playerPos.offset(x, y, z));
                     }
                 }
             }
@@ -606,11 +606,11 @@ public class Printer extends BaseModule {
 
         for (BlockPos blockPos : positions) {
             if (DataManager.getRenderLayerRange().isPositionWithinRange(blockPos)) {
-                double squaredDistance = this.mc.player.getEyePos().squaredDistanceTo(Vec3d.ofCenter(blockPos));
+                double squaredDistance = this.mc.player.getEyePosition().distanceToSqr(Vec3.atCenterOf(blockPos));
                 if (!(squaredDistance > maxSquaredDistance)) {
                     PrinterBlockState blockState = new PrinterBlockState(blockPos, squaredDistance);
                     BlockState schematicState = this.schematicWorld.getBlockState(blockPos);
-                    BlockState targetState = this.mc.world.getBlockState(blockPos);
+                    BlockState targetState = this.mc.level.getBlockState(blockPos);
                     blockState.setCandidateStates(Collections.singletonList(schematicState));
                     blockState.setTargetState(targetState);
                     result.add(blockState);

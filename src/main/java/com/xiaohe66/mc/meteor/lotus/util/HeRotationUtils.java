@@ -3,16 +3,16 @@ package com.xiaohe66.mc.meteor.lotus.util;
 import meteordevelopment.meteorclient.MeteorClient;
 import meteordevelopment.meteorclient.utils.player.ChatUtils;
 import meteordevelopment.meteorclient.utils.player.Rotations;
-import net.minecraft.network.packet.c2s.play.PlayerMoveC2SPacket.Full;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Direction;
-import net.minecraft.util.math.Vec3d;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.network.protocol.game.ServerboundMovePlayerPacket;
+import net.minecraft.world.phys.Vec3;
 
 public class HeRotationUtils {
     private static final HeRotation ROTATION_BUFFER = new HeRotation(0.0F, 0.0F);
     private static HeRotation keptRotation;
 
-    public static void rotate(Vec3d pos) {
+    public static void rotate(Vec3 pos) {
         double yaw = Rotations.getYaw(pos);
         double pitch = Rotations.getPitch(pos);
         Rotations.rotate(yaw, pitch);
@@ -24,7 +24,7 @@ public class HeRotationUtils {
         Rotations.rotate(yaw, pitch);
     }
 
-    public static void rotate(Vec3d pos, Runnable action) {
+    public static void rotate(Vec3 pos, Runnable action) {
         double yaw = Rotations.getYaw(pos);
         double pitch = Rotations.getPitch(pos);
         Rotations.rotate(yaw, pitch, 6666, action);
@@ -39,7 +39,7 @@ public class HeRotationUtils {
     /**
      * 直接發送封包把視角轉到指定座標（工作區版本的做法，不經過 keptRotation 緩衝）。
      */
-    public static void keepRotation(Vec3d pos) {
+    public static void keepRotation(Vec3 pos) {
         rotateSilent(getRotation(pos));
     }
 
@@ -56,15 +56,15 @@ public class HeRotationUtils {
 
     public static void rotateSilent(float yaw, float pitch) {
         MeteorClient.mc
-            .getNetworkHandler()
-            .sendPacket(
-                new Full(
+            .getConnection()
+            .send(
+                new ServerboundMovePlayerPacket.PosRot(
                     MeteorClient.mc.player.getX(),
                     MeteorClient.mc.player.getY(),
                     MeteorClient.mc.player.getZ(),
                     yaw,
                     pitch,
-                    MeteorClient.mc.player.isOnGround(),
+                    MeteorClient.mc.player.onGround(),
                     MeteorClient.mc.player.horizontalCollision
                 )
             );
@@ -81,8 +81,8 @@ public class HeRotationUtils {
         }
     }
 
-    public static HeRotation getRotation(Vec3d pos) {
-        Vec3d eyePos = MeteorClient.mc.player.getEyePos();
+    public static HeRotation getRotation(Vec3 pos) {
+        Vec3 eyePos = MeteorClient.mc.player.getEyePosition();
         double dx = pos.x - eyePos.x;
         double dy = pos.y - eyePos.y;
         double dz = pos.z - eyePos.z;
@@ -93,9 +93,9 @@ public class HeRotationUtils {
     }
 
     public static HeRotation getRotation(BlockPos pos, Direction side) {
-        Vec3d center = new Vec3d(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5);
-        Vec3d sideOffset = new Vec3d(side.getUnitVector()).multiply(0.5);
-        Vec3d target = center.add(sideOffset);
+        Vec3 center = new Vec3(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5);
+        Vec3 sideOffset = new Vec3(side.step()).scale(0.5);
+        Vec3 target = center.add(sideOffset);
         return getRotation(target);
     }
 

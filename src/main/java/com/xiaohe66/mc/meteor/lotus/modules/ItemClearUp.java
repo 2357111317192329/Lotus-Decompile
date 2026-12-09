@@ -29,22 +29,22 @@ import meteordevelopment.meteorclient.settings.Setting;
 import meteordevelopment.meteorclient.utils.misc.Keybind;
 import meteordevelopment.meteorclient.utils.player.InvUtils;
 import meteordevelopment.orbit.EventHandler;
-import net.minecraft.client.gui.screen.ingame.CreativeInventoryScreen;
-import net.minecraft.client.gui.screen.ingame.HandledScreen;
-import net.minecraft.component.DataComponentTypes;
-import net.minecraft.component.type.BundleContentsComponent;
-import net.minecraft.component.type.MapIdComponent;
-import net.minecraft.entity.player.PlayerInventory;
-import net.minecraft.item.Item;
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.Items;
-import net.minecraft.registry.Registries;
-import net.minecraft.screen.PlayerScreenHandler;
-import net.minecraft.screen.ScreenHandler;
-import net.minecraft.screen.slot.Slot;
-import net.minecraft.screen.slot.SlotActionType;
-import net.minecraft.text.Text;
-import net.minecraft.util.collection.DefaultedList;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen;
+import net.minecraft.core.NonNullList;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.ContainerInput;
+import net.minecraft.world.inventory.InventoryMenu;
+import net.minecraft.world.inventory.Slot;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.component.BundleContents;
+import net.minecraft.world.level.saveddata.maps.MapId;
 import org.lwjgl.glfw.GLFW;
 
 /**
@@ -52,7 +52,7 @@ import org.lwjgl.glfw.GLFW;
  */
 public class ItemClearUp extends BaseModule {
     private static final Comparator<ItemStack> ITEM_ID_COMPARATOR =
-        Comparator.comparingInt(stack -> Registries.ITEM.getRawId(stack.getItem()));
+        Comparator.comparingInt(stack -> BuiltInRegistries.ITEM.getId(stack.getItem()));
     private static final Comparator<ItemStack> ITEM_COUNT_COMPARATOR =
         (left, right) -> Integer.compare(right.getCount(), left.getCount());
     private static final Comparator<ItemStack> MAP_NAME_COMPARATOR = (left, right) -> left.getItem() == Items.FILLED_MAP
@@ -201,15 +201,15 @@ public class ItemClearUp extends BaseModule {
      * 对当前区域（容器或背包）的物品排序。
      */
     public void startSort() {
-        if (this.mc.currentScreen instanceof HandledScreen) {
+        if (this.mc.screen instanceof AbstractContainerScreen) {
             if (!this.isCreativeOtherTab()) {
-                ScreenHandler handler = this.mc.player.currentScreenHandler;
+                AbstractContainerMenu handler = this.mc.player.containerMenu;
                 List<Integer> sortSlotList = this.getSortableSlots();
                 if (!sortSlotList.isEmpty()) {
                     int slotCount = sortSlotList.size();
                     ArrayList<ItemStack> currentStacks = new ArrayList<>(slotCount);
                     for (Integer slotId : sortSlotList) {
-                        currentStacks.add(handler.getSlot(slotId).getStack().copy());
+                        currentStacks.add(handler.getSlot(slotId).getItem().copy());
                     }
                     this.clearQueue();
                     ArrayList<ItemStack> bundleStacks = new ArrayList<>();
@@ -318,10 +318,10 @@ public class ItemClearUp extends BaseModule {
                 return sortSlotList.get(i);
             }
         }
-        ScreenHandler handler = this.mc.player.currentScreenHandler;
+        AbstractContainerMenu handler = this.mc.player.containerMenu;
         int startSlot;
         int endSlot;
-        if (handler instanceof PlayerScreenHandler) {
+        if (handler instanceof InventoryMenu) {
             startSlot = 9;
             endSlot = 45;
         } else {
@@ -329,7 +329,7 @@ public class ItemClearUp extends BaseModule {
             endSlot = handler.slots.size();
         }
         for (int slotId = startSlot; slotId < endSlot; slotId++) {
-            if (handler.getSlot(slotId).getStack().isEmpty()) {
+            if (handler.getSlot(slotId).getItem().isEmpty()) {
                 return slotId;
             }
         }
@@ -364,14 +364,14 @@ public class ItemClearUp extends BaseModule {
                     currentStacks.set(sourceIndex, ItemStack.EMPTY);
                     ItemStack overflowStack;
                     if (canMerge(currentStack, sourceStack)) {
-                        int diff = currentStack.getMaxCount() - currentStack.getCount() - sourceStack.getCount();
+                        int diff = currentStack.getMaxStackSize() - currentStack.getCount() - sourceStack.getCount();
                         if (diff >= 0) {
-                            currentStacks.get(index).increment(sourceStack.getCount());
+                            currentStacks.get(index).grow(sourceStack.getCount());
                             index--;
                             continue;
                         }
                         overflowStack = sourceStack.copyWithCount(-diff);
-                        currentStacks.get(index).setCount(currentStacks.get(index).getMaxCount());
+                        currentStacks.get(index).setCount(currentStacks.get(index).getMaxStackSize());
                     } else {
                         overflowStack = currentStack;
                         currentStacks.set(index, sourceStack);
@@ -391,12 +391,12 @@ public class ItemClearUp extends BaseModule {
                                 }
                                 if (canMerge(nextStack, overflowStack)) {
                                     this.sortClickTaskList.add(sortSlotList.get(nextIndex));
-                                    int diff = nextStack.getMaxCount() - nextStack.getCount() - overflowStack.getCount();
+                                    int diff = nextStack.getMaxStackSize() - nextStack.getCount() - overflowStack.getCount();
                                     if (diff < 0) {
-                                        nextStack.setCount(nextStack.getMaxCount());
+                                        nextStack.setCount(nextStack.getMaxStackSize());
                                         overflowStack.setCount(-diff);
                                     } else {
-                                        nextStack.increment(overflowStack.getCount());
+                                        nextStack.grow(overflowStack.getCount());
                                         overflowStack = ItemStack.EMPTY;
                                         index--;
                                     }
@@ -461,7 +461,7 @@ public class ItemClearUp extends BaseModule {
         ArrayList<ItemStack> mergedStacks = new ArrayList<>();
         for (Map.Entry<ItemClearUpEntry, ItemStack> mapEntry : stackByEntry.entrySet()) {
             ItemStack stack = mapEntry.getValue();
-            int maxCount = stack.getMaxCount();
+            int maxCount = stack.getMaxStackSize();
             int restCount = stack.getCount();
             while (restCount >= maxCount) {
                 mergedStacks.add(stack.copyWithCount(maxCount));
@@ -477,18 +477,18 @@ public class ItemClearUp extends BaseModule {
 
     @EventHandler
     private void onMouseClick(MouseClickEvent event) {
-        if (this.mc.currentScreen instanceof HandledScreen) {
+        if (this.mc.screen instanceof AbstractContainerScreen) {
             if (event.button == 0) {
                 Slot slot = this.getSlotAt(event.mouseX, event.mouseY, event.screenX, event.screenY);
-                if (slot != null && slot.hasStack()) {
+                if (slot != null && slot.hasItem()) {
                     boolean heldAlt = this.isHeldAlt();
                     boolean heldShift = this.isHeldShift();
                     if (!heldAlt && !heldShift) {
-                        this.dragItemStack = slot.getStack().copy();
-                        this.dragStartedInContainer = this.isContainer(slot.id);
+                        this.dragItemStack = slot.getItem().copy();
+                        this.dragStartedInContainer = this.isContainer(slot.index);
                     } else if (heldAlt) {
-                        boolean inContainer = this.isContainer(slot.id);
-                        this.addTaskSameItem(inContainer, slot.getStack());
+                        boolean inContainer = this.isContainer(slot.index);
+                        this.addTaskSameItem(inContainer, slot.getItem());
                         event.cancel();
                     }
                 }
@@ -502,7 +502,7 @@ public class ItemClearUp extends BaseModule {
      * @param startFromContainer true 表示从容器区开始扫描
      */
     private void addTaskSameItem(boolean startFromContainer, ItemStack sourceStack) {
-        DefaultedList<Slot> slots = this.mc.player.currentScreenHandler.slots;
+        NonNullList<Slot> slots = this.mc.player.containerMenu.slots;
         int startSlot;
         int endSlot;
         if (startFromContainer) {
@@ -520,7 +520,7 @@ public class ItemClearUp extends BaseModule {
             ItemBo sourceItemBo = needContentMatch ? new ItemBo(sourceStack) : null;
             for (int index = startSlot; index < endSlot; index++) {
                 Slot slot = slots.get(index);
-                ItemStack stack = slot.getStack();
+                ItemStack stack = slot.getItem();
                 if (stack.getItem() == item && (!needContentMatch || sourceItemBo.equals(new ItemBo(stack)))) {
                     this.addTask(slot);
                 }
@@ -529,7 +529,7 @@ public class ItemClearUp extends BaseModule {
             Set<ItemBo> contentSet = getInnerContentSet(sourceStack);
             for (int index = startSlot; index < endSlot; index++) {
                 Slot slot = slots.get(index);
-                ItemStack stack = slot.getStack();
+                ItemStack stack = slot.getItem();
                 Item innerItem = stack.getItem();
                 boolean matches = isShulker ? HeItemUtils.isShulkerBox(innerItem) : HeItemUtils.isBundle(innerItem);
                 if (matches && contentSet.equals(getInnerContentSet(stack))) {
@@ -547,9 +547,9 @@ public class ItemClearUp extends BaseModule {
             return new ShulkerBoxReader(stack).getItemBoSet();
         }
         HashSet<ItemBo> contentSet = new HashSet<>();
-        BundleContentsComponent bundleContents = stack.get(DataComponentTypes.BUNDLE_CONTENTS);
+        BundleContents bundleContents = stack.get(DataComponents.BUNDLE_CONTENTS);
         if (bundleContents != null && !bundleContents.isEmpty()) {
-            for (ItemStack content : bundleContents.iterate()) {
+            for (ItemStack content : bundleContents.itemCopyStream().toList()) {
                 contentSet.add(new ItemBo(content));
             }
         }
@@ -567,7 +567,7 @@ public class ItemClearUp extends BaseModule {
         for (ItemStack content : new ShulkerBoxReader(stack)) {
             if (!content.isEmpty()) {
                 keys.add(
-                    "%05d#%d".formatted(Registries.ITEM.getRawId(content.getItem()), content.getComponents().hashCode())
+                    "%05d#%d".formatted(BuiltInRegistries.ITEM.getId(content.getItem()), content.getComponents().hashCode())
                 );
             }
         }
@@ -577,13 +577,13 @@ public class ItemClearUp extends BaseModule {
 
     @EventHandler
     private void onMouseDrag(MouseDragEvent event) {
-        if (this.mc.currentScreen instanceof HandledScreen) {
+        if (this.mc.screen instanceof AbstractContainerScreen) {
             if (!this.isCreativeOtherTab()) {
                 if (this.isKitInCursor()) {
                     this.updateDragMode(event);
                 } else if (this.scrollMove.get() && this.isHeldShift()) {
                     Slot slot = this.getSlotAt(event.mouseX, event.mouseY, event.screenX, event.screenY);
-                    if (slot != null && slot.hasStack()) {
+                    if (slot != null && slot.hasItem()) {
                         this.addTask(slot);
                         event.cancel();
                     }
@@ -603,12 +603,12 @@ public class ItemClearUp extends BaseModule {
             Slot slot = this.getSlotAt(event.mouseX, event.mouseY, event.screenX, event.screenY);
             if (slot != null) {
                 if (leftPressed) {
-                    if (!slot.hasStack()) {
+                    if (!slot.hasItem()) {
                         return;
                     }
                     this.dragMode = DRAG_MODE_TAKE;
                 } else {
-                    if (slot.hasStack()) {
+                    if (slot.hasItem()) {
                         return;
                     }
                     this.dragMode = DRAG_MODE_PUT;
@@ -637,14 +637,14 @@ public class ItemClearUp extends BaseModule {
         if (hasStack) {
             return false;
         }
-        this.mc.interactionManager.clickSlot(
-            this.mc.player.currentScreenHandler.syncId, slotId, 1, SlotActionType.PICKUP, this.mc.player
+        this.mc.gameMode.handleContainerInput(
+            this.mc.player.containerMenu.containerId, slotId, 1, ContainerInput.PICKUP, this.mc.player
         );
         return true;
     }
 
     private boolean isKitInCursor() {
-        ItemStack cursorStack = this.mc.player.currentScreenHandler.getCursorStack();
+        ItemStack cursorStack = this.mc.player.containerMenu.getCarried();
         return !cursorStack.isEmpty() && HeItemUtils.isBundle(cursorStack.getItem());
     }
 
@@ -676,35 +676,35 @@ public class ItemClearUp extends BaseModule {
     @EventHandler
     private void onMouseScroll(MouseScrollEvent event) {
         if (this.scrollTransfer.get()) {
-            if (this.mc.currentScreen instanceof HandledScreen) {
+            if (this.mc.screen instanceof AbstractContainerScreen) {
                 if (!this.isCreativeOtherTab()) {
                     Slot slot = this.getSlotAt(event.getMouseX(), event.getMouseY(), event.getScreenX(), event.getScreenY());
-                    if (slot != null && slot.hasStack()) {
+                    if (slot != null && slot.hasItem()) {
                         double verticalAmount = event.getVerticalAmount();
                         if (verticalAmount != 0.0) {
                             boolean scrollUp = verticalAmount > 0.0;
-                            boolean isInventoryArea = this.isInventoryArea(slot.id);
-                            boolean isHotbarArea = this.isHotbarArea(slot.id);
-                            ItemStack stack = slot.getStack();
+                            boolean isInventoryArea = this.isInventoryArea(slot.index);
+                            boolean isHotbarArea = this.isHotbarArea(slot.index);
+                            ItemStack stack = slot.getItem();
                             int fromSlot = -1;
                             int toSlot = -1;
                             if (scrollUp) {
                                 if (isInventoryArea) {
                                     fromSlot = this.findSourceSlot(stack, false);
                                     if (this.isSameSlot(slot, stack)) {
-                                        toSlot = slot.id;
+                                        toSlot = slot.index;
                                     }
                                 } else if (isHotbarArea) {
-                                    fromSlot = slot.id;
+                                    fromSlot = slot.index;
                                     toSlot = this.findTargetSlot(stack, true);
                                 }
                             } else if (isInventoryArea) {
-                                fromSlot = slot.id;
+                                fromSlot = slot.index;
                                 toSlot = this.findTargetSlot(stack, false);
                             } else if (isHotbarArea) {
                                 fromSlot = this.findSourceSlot(stack, true);
                                 if (this.isSameSlot(slot, stack)) {
-                                    toSlot = slot.id;
+                                    toSlot = slot.index;
                                 }
                             }
                             if (fromSlot != -1 && toSlot != -1) {
@@ -727,8 +727,8 @@ public class ItemClearUp extends BaseModule {
      * 创造模式物品栏且不在“背包”页签时，格子布局与背包不同。
      */
     private boolean isCreativeOtherTab() {
-        return this.mc.currentScreen instanceof CreativeInventoryScreen creativeScreen
-            ? !creativeScreen.isInventoryTabSelected()
+        return this.mc.screen instanceof CreativeModeInventoryScreen creativeScreen
+            ? !creativeScreen.isInventoryOpen()
             : false;
     }
 
@@ -736,13 +736,13 @@ public class ItemClearUp extends BaseModule {
      * 当前是否打开了容器界面（非玩家背包）。
      */
     private boolean isContainerOpen() {
-        return this.mc.currentScreen instanceof HandledScreen
-            ? !(this.mc.player.currentScreenHandler instanceof PlayerScreenHandler)
+        return this.mc.screen instanceof AbstractContainerScreen
+            ? !(this.mc.player.containerMenu instanceof InventoryMenu)
             : false;
     }
 
     private Slot getSlotAt(double mouseX, double mouseY, int screenX, int screenY) {
-        ScreenHandler handler = this.mc.player.currentScreenHandler;
+        AbstractContainerMenu handler = this.mc.player.containerMenu;
         for (Slot slot : handler.slots) {
             int slotX = slot.x + screenX;
             int slotY = slot.y + screenY;
@@ -754,7 +754,7 @@ public class ItemClearUp extends BaseModule {
     }
 
     private void addTask(Slot slot) {
-        this.taskSet.add(slot.id);
+        this.taskSet.add(slot.index);
     }
 
     private void clearQueue() {
@@ -767,7 +767,7 @@ public class ItemClearUp extends BaseModule {
     }
 
     private boolean isSameSlot(Slot slot, ItemStack stack) {
-        return isEmptyOrCanMerge(slot.getStack(), stack);
+        return isEmptyOrCanMerge(slot.getItem(), stack);
     }
 
     private static boolean isEmptyOrCanMerge(ItemStack left, ItemStack right) {
@@ -781,17 +781,17 @@ public class ItemClearUp extends BaseModule {
      */
     private boolean hasRoomFor(ItemStack stack, boolean inInventory) {
         if (inInventory) {
-            PlayerInventory inventory = this.getPlayerInventory();
+            Inventory inventory = this.getPlayerInventory();
             for (int index = 0; index < this.getPlayerMainSize(); index++) {
-                if (isEmptyOrCanMerge(inventory.getStack(index), stack)) {
+                if (isEmptyOrCanMerge(inventory.getItem(index), stack)) {
                     return true;
                 }
             }
             return false;
         }
-        ScreenHandler handler = this.mc.player.currentScreenHandler;
+        AbstractContainerMenu handler = this.mc.player.containerMenu;
         for (int index = 0; index < this.getScreenMainSize(); index++) {
-            if (isEmptyOrCanMerge(handler.getSlot(index).getStack(), stack)) {
+            if (isEmptyOrCanMerge(handler.getSlot(index).getItem(), stack)) {
                 return true;
             }
         }
@@ -802,7 +802,7 @@ public class ItemClearUp extends BaseModule {
      * 背包区（背包主区域）。
      */
     private boolean isInventoryArea(int slotId) {
-        return !(this.mc.player.currentScreenHandler instanceof PlayerScreenHandler)
+        return !(this.mc.player.containerMenu instanceof InventoryMenu)
             ? this.isContainer(slotId)
             : slotId >= 9 && slotId < 36;
     }
@@ -811,7 +811,7 @@ public class ItemClearUp extends BaseModule {
      * 快捷栏区（或容器的非背包区）。
      */
     private boolean isHotbarArea(int slotId) {
-        return !(this.mc.player.currentScreenHandler instanceof PlayerScreenHandler)
+        return !(this.mc.player.containerMenu instanceof InventoryMenu)
             ? !this.isContainer(slotId)
             : slotId >= 36 && slotId < 45;
     }
@@ -822,20 +822,20 @@ public class ItemClearUp extends BaseModule {
      * @param inventoryArea true 背包区，false 快捷栏区
      */
     private int findTargetSlot(ItemStack stack, boolean inventoryArea) {
-        ScreenHandler handler = this.mc.player.currentScreenHandler;
+        AbstractContainerMenu handler = this.mc.player.containerMenu;
         for (Slot slot : handler.slots) {
-            if ((!inventoryArea || this.isInventoryArea(slot.id))
-                && (inventoryArea || this.isHotbarArea(slot.id))
-                && slot.hasStack()
-                && canMerge(slot.getStack(), stack)) {
-                return slot.id;
+            if ((!inventoryArea || this.isInventoryArea(slot.index))
+                && (inventoryArea || this.isHotbarArea(slot.index))
+                && slot.hasItem()
+                && canMerge(slot.getItem(), stack)) {
+                return slot.index;
             }
         }
         for (Slot slot : handler.slots) {
-            if ((!inventoryArea || this.isInventoryArea(slot.id))
-                && (inventoryArea || this.isHotbarArea(slot.id))
-                && !slot.hasStack()) {
-                return slot.id;
+            if ((!inventoryArea || this.isInventoryArea(slot.index))
+                && (inventoryArea || this.isHotbarArea(slot.index))
+                && !slot.hasItem()) {
+                return slot.index;
             }
         }
         return -1;
@@ -847,25 +847,25 @@ public class ItemClearUp extends BaseModule {
      * @param inventoryArea true 背包区，false 快捷栏区
      */
     private int findSourceSlot(ItemStack stack, boolean inventoryArea) {
-        ScreenHandler handler = this.mc.player.currentScreenHandler;
+        AbstractContainerMenu handler = this.mc.player.containerMenu;
         for (Slot slot : handler.slots) {
-            if ((!inventoryArea || this.isInventoryArea(slot.id))
-                && (inventoryArea || this.isHotbarArea(slot.id))
-                && slot.hasStack()
-                && isSame(slot.getStack(), stack)) {
-                return slot.id;
+            if ((!inventoryArea || this.isInventoryArea(slot.index))
+                && (inventoryArea || this.isHotbarArea(slot.index))
+                && slot.hasItem()
+                && isSame(slot.getItem(), stack)) {
+                return slot.index;
             }
         }
         return -1;
     }
 
     private boolean isHeldShift() {
-        long windowHandle = this.mc.getWindow().getHandle();
+        long windowHandle = this.mc.getWindow().handle();
         return this.scrollMove.get() && GLFW.glfwGetKey(windowHandle, this.scrollMoveKey.get().getValue()) == 1;
     }
 
     private boolean isHeldAlt() {
-        long windowHandle = this.mc.getWindow().getHandle();
+        long windowHandle = this.mc.getWindow().handle();
         return this.sameClickMove.get() && GLFW.glfwGetKey(windowHandle, this.sameClickMoveKey.get().getValue()) == 1;
     }
 
@@ -912,7 +912,7 @@ public class ItemClearUp extends BaseModule {
         if (left.getItem() != right.getItem()) {
             return false;
         }
-        if (left.getCount() >= left.getMaxCount()) {
+        if (left.getCount() >= left.getMaxStackSize()) {
             return false;
         }
         if (left.getItem() == Items.OMINOUS_BOTTLE && !Objects.equals(new ItemBo(left), new ItemBo(right))) {
@@ -928,21 +928,21 @@ public class ItemClearUp extends BaseModule {
         if (left.getItem() != Items.FILLED_MAP) {
             return true;
         }
-        MapIdComponent leftId = left.get(DataComponentTypes.MAP_ID);
-        MapIdComponent rightId = right.get(DataComponentTypes.MAP_ID);
+        MapId leftId = left.get(DataComponents.MAP_ID);
+        MapId rightId = right.get(DataComponents.MAP_ID);
         return leftId != null && rightId != null ? leftId.id() == rightId.id() : leftId == rightId;
     }
 
     private static String getDisplayName(ItemStack stack) {
-        return stack.getName().getString();
+        return stack.getHoverName().getString();
     }
 
     /**
      * 比较自定义名称。
      */
     private static boolean isSameName(ItemStack left, ItemStack right) {
-        Text leftName = left.getCustomName();
-        Text rightName = right.getCustomName();
+        Component leftName = left.getCustomName();
+        Component rightName = right.getCustomName();
         if (leftName == null && rightName == null) {
             return true;
         }

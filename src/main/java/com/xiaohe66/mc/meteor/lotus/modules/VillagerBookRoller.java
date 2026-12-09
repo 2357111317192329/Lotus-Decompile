@@ -19,41 +19,41 @@ import meteordevelopment.meteorclient.utils.misc.Names;
 import meteordevelopment.meteorclient.utils.player.FindItemResult;
 import meteordevelopment.meteorclient.utils.player.InvUtils;
 import meteordevelopment.meteorclient.utils.world.BlockUtils;
-import net.minecraft.block.BlockState;
-import net.minecraft.block.Blocks;
-import net.minecraft.block.LecternBlock;
-import net.minecraft.client.sound.PositionedSoundInstance;
-import net.minecraft.component.DataComponentTypes;
-import net.minecraft.component.type.ItemEnchantmentsComponent;
-import net.minecraft.enchantment.Enchantment;
-import net.minecraft.enchantment.Enchantments;
-import net.minecraft.entity.Entity;
-import net.minecraft.entity.passive.VillagerEntity;
-import net.minecraft.entity.projectile.ProjectileUtil;
-import net.minecraft.item.Item;
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.Items;
-import net.minecraft.network.packet.c2s.play.SelectMerchantTradeC2SPacket;
-import net.minecraft.registry.RegistryKey;
-import net.minecraft.registry.entry.RegistryEntry;
-import net.minecraft.screen.MerchantScreenHandler;
-import net.minecraft.sound.SoundEvents;
-import net.minecraft.util.ActionResult;
-import net.minecraft.util.Hand;
-import net.minecraft.util.hit.EntityHitResult;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Direction;
-import net.minecraft.util.math.Vec3d;
-import net.minecraft.village.TradeOffer;
-import net.minecraft.village.TradeOfferList;
-import net.minecraft.village.TradedItem;
-import net.minecraft.village.VillagerProfession;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.Holder;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.network.protocol.game.ServerboundSelectTradePacket;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.npc.villager.Villager;
+import net.minecraft.world.entity.npc.villager.VillagerProfession;
+import net.minecraft.world.entity.projectile.ProjectileUtil;
+import net.minecraft.world.inventory.MerchantMenu;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.enchantment.Enchantment;
+import net.minecraft.world.item.enchantment.Enchantments;
+import net.minecraft.world.item.enchantment.ItemEnchantments;
+import net.minecraft.world.item.trading.ItemCost;
+import net.minecraft.world.item.trading.MerchantOffer;
+import net.minecraft.world.item.trading.MerchantOffers;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.LecternBlock;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.EntityHitResult;
+import net.minecraft.world.phys.Vec3;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 public class VillagerBookRoller extends WalkModule {
     private static final Logger log = LoggerFactory.getLogger(VillagerBookRoller.class);
-    private final Setting<Set<RegistryKey<Enchantment>>> targetEnchants = sgGeneral.add(new EnchantmentListSetting.Builder()
+    private final Setting<Set<ResourceKey<Enchantment>>> targetEnchants = sgGeneral.add(new EnchantmentListSetting.Builder()
         .name("目标附魔")
         .description("想要刷取的附魔书类型（等级自动使用最高等级），默认排除消失诅咒、绑定诅咒、冰霜行者")
         .defaultValue(
@@ -174,7 +174,7 @@ public class VillagerBookRoller extends WalkModule {
             this.step = Steps.FINDING_TARGET;
             return;
         }
-        double distance = this.mc.player.getEntityPos().distanceTo(this.currentTarget.getOperatePos().toCenterPos());
+        double distance = this.mc.player.position().distanceTo(this.currentTarget.getOperatePos().getCenter());
         if (distance <= 1.5) {
             this.delayNext(Steps.PLACE_LECTERN);
         } else {
@@ -187,7 +187,7 @@ public class VillagerBookRoller extends WalkModule {
             this.step = Steps.FINDING_TARGET;
             return;
         }
-        BlockState blockState = this.mc.world.getBlockState(this.currentTarget.getWorkPos());
+        BlockState blockState = this.mc.level.getBlockState(this.currentTarget.getWorkPos());
         if (!blockState.isAir()) {
             if (blockState.getBlock() instanceof LecternBlock) {
                 this.step = Steps.WAIT_PROFESSION;
@@ -213,7 +213,7 @@ public class VillagerBookRoller extends WalkModule {
             this.step = Steps.FINDING_TARGET;
             return;
         }
-        VillagerEntity villagerEntity = this.currentTarget.getVillager();
+        Villager villagerEntity = this.currentTarget.getVillager();
         if (villagerEntity == null) {
             this.step = Steps.FINDING_TARGET;
             return;
@@ -223,7 +223,7 @@ public class VillagerBookRoller extends WalkModule {
             this.delayNext(Steps.BREAK_LECTERN);
             return;
         }
-        Optional professionKey = villagerEntity.getVillagerData().profession().getKey();
+        Optional<ResourceKey<VillagerProfession>> professionKey = villagerEntity.getVillagerData().profession().unwrapKey();
         if (professionKey.isPresent() && professionKey.get() == VillagerProfession.LIBRARIAN) {
             this.printLog("村民已成为图书管理员");
             this.delayNext(Steps.OPEN_TRADE);
@@ -237,7 +237,7 @@ public class VillagerBookRoller extends WalkModule {
             this.step = Steps.FINDING_TARGET;
             return;
         }
-        VillagerEntity villagerEntity = this.currentTarget.getVillager();
+        Villager villagerEntity = this.currentTarget.getVillager();
         if (villagerEntity == null) {
             this.step = Steps.FINDING_TARGET;
             return;
@@ -247,21 +247,23 @@ public class VillagerBookRoller extends WalkModule {
             this.delayCloseNext(Steps.FINDING_TARGET);
             return;
         }
-        Vec3d playerEyePos = this.mc.player.getEyePos();
-        Vec3d villagerEyePos = villagerEntity.getEyePos();
-        EntityHitResult entityHitResult = ProjectileUtil.raycast(
-            this.mc.player, playerEyePos, villagerEyePos, villagerEntity.getBoundingBox(), Entity::canHit, playerEyePos.squaredDistanceTo(villagerEyePos)
+        Vec3 playerEyePos = this.mc.player.getEyePosition();
+        Vec3 villagerEyePos = villagerEntity.getEyePosition();
+        EntityHitResult entityHitResult = ProjectileUtil.getEntityHitResult(
+            this.mc.player, playerEyePos, villagerEyePos, villagerEntity.getBoundingBox(), Entity::isPickable, playerEyePos.distanceToSqr(villagerEyePos)
         );
         if (entityHitResult == null) {
-            HeRotationUtils.rotate(villagerEntity.getEyePos(), () -> {
-                this.mc.interactionManager.interactEntity(this.mc.player, villagerEntity, Hand.MAIN_HAND);
+            EntityHitResult fallbackHit = new EntityHitResult(villagerEntity, villagerEntity.getBoundingBox().getCenter());
+            HeRotationUtils.rotate(villagerEntity.getEyePosition(), () -> {
+                this.mc.gameMode.interact(this.mc.player, villagerEntity, fallbackHit, InteractionHand.MAIN_HAND);
                 this.step = Steps.CHECK_TRADES;
             });
         } else {
-            HeRotationUtils.rotate(entityHitResult.getPos(), () -> {
-                ActionResult actionResult = this.mc.interactionManager.interactEntityAtLocation(this.mc.player, villagerEntity, entityHitResult, Hand.MAIN_HAND);
-                if (!actionResult.isAccepted()) {
-                    this.mc.interactionManager.interactEntity(this.mc.player, villagerEntity, Hand.MAIN_HAND);
+            HeRotationUtils.rotate(entityHitResult.getLocation(), () -> {
+                InteractionResult actionResult = this.mc.gameMode.interact(this.mc.player, villagerEntity, entityHitResult, InteractionHand.MAIN_HAND);
+                if (!actionResult.consumesAction()) {
+                    EntityHitResult fallbackHit = new EntityHitResult(villagerEntity, villagerEntity.getBoundingBox().getCenter());
+                    this.mc.gameMode.interact(this.mc.player, villagerEntity, fallbackHit, InteractionHand.MAIN_HAND);
                 }
                 this.step = Steps.CHECK_TRADES;
             });
@@ -269,36 +271,36 @@ public class VillagerBookRoller extends WalkModule {
     }
 
     private void checkTrades() {
-        if (!(this.mc.player.currentScreenHandler instanceof MerchantScreenHandler screenHandler)) {
+        if (!(this.mc.player.containerMenu instanceof MerchantMenu screenHandler)) {
             this.delayNext(Steps.OPEN_TRADE);
             return;
         }
-        TradeOfferList tradeOfferList = screenHandler.getRecipes();
-        Set<RegistryKey<Enchantment>> targetEnchantments = this.targetEnchants.get();
+        MerchantOffers tradeOfferList = screenHandler.getOffers();
+        Set<ResourceKey<Enchantment>> targetEnchantments = this.targetEnchants.get();
 
         for (int index = 0; index < tradeOfferList.size(); index++) {
-            TradeOffer tradeOffer = tradeOfferList.get(index);
-            ItemStack sellStack = tradeOffer.getSellItem();
-            if (sellStack.isOf(Items.ENCHANTED_BOOK) && tradeOffer.getUses() < tradeOffer.getMaxUses()) {
-                ItemEnchantmentsComponent storedEnchantments = sellStack.get(DataComponentTypes.STORED_ENCHANTMENTS);
+            MerchantOffer tradeOffer = tradeOfferList.get(index);
+            ItemStack sellStack = tradeOffer.getResult();
+            if (sellStack.is(Items.ENCHANTED_BOOK) && tradeOffer.getUses() < tradeOffer.getMaxUses()) {
+                ItemEnchantments storedEnchantments = sellStack.get(DataComponents.STORED_ENCHANTMENTS);
                 if (storedEnchantments != null) {
-                    for (Entry<RegistryEntry<Enchantment>> entry : storedEnchantments.getEnchantmentEntries()) {
-                        RegistryEntry<Enchantment> enchantmentEntry = entry.getKey();
+                    for (Entry<Holder<Enchantment>> entry : storedEnchantments.entrySet()) {
+                        Holder<Enchantment> enchantmentEntry = entry.getKey();
                         int level = entry.getIntValue();
-                        Optional<RegistryKey<Enchantment>> enchantmentKey = enchantmentEntry.getKey();
+                        Optional<ResourceKey<Enchantment>> enchantmentKey = enchantmentEntry.unwrapKey();
                         if (enchantmentKey.isPresent()) {
-                            RegistryKey<Enchantment> enchantment = enchantmentKey.get();
+                            ResourceKey<Enchantment> enchantment = enchantmentKey.get();
                             if (targetEnchantments.contains(enchantment)) {
                                 int maxLevel = enchantmentEntry.value().getMaxLevel();
                                 if (level < maxLevel) {
-                                    this.printLog("找到附魔但等级不足: " + enchantment.getValue() + " " + level + "/" + maxLevel);
+                                    this.printLog("找到附魔但等级不足: " + enchantment.identifier() + " " + level + "/" + maxLevel);
                                 } else {
-                                    int cost = tradeOffer.getOriginalFirstBuyItem().getCount();
+                                    int cost = tradeOffer.getBaseCostA().getCount();
                                     if (cost <= this.maxCost.get()) {
                                         String enchantmentName = Names.get(enchantment);
                                         this.info("§a找到目标附魔书: §f" + enchantmentName + " §a价格: §f" + cost);
                                         if (this.playSound.get()) {
-                                            this.mc.getSoundManager().play(PositionedSoundInstance.ui(SoundEvents.BLOCK_AMETHYST_CLUSTER_BREAK, 1.0F, 1.0F));
+                                            this.mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.AMETHYST_CLUSTER_BREAK, 1.0F, 1.0F));
                                         }
                                         if (this.removeWhenFound.get()) {
                                             targetEnchantments.remove(enchantment);
@@ -322,18 +324,18 @@ public class VillagerBookRoller extends WalkModule {
     }
 
     private void executeTrade() {
-        if (this.mc.player.currentScreenHandler instanceof MerchantScreenHandler screenHandler) {
-            TradeOfferList tradeOfferList = screenHandler.getRecipes();
+        if (this.mc.player.containerMenu instanceof MerchantMenu screenHandler) {
+            MerchantOffers tradeOfferList = screenHandler.getOffers();
             if (this.tradeIndex >= tradeOfferList.size()) {
                 this.delayCloseNext(Steps.BREAK_LECTERN);
                 return;
             }
-            TradeOffer tradeOffer = tradeOfferList.get(this.tradeIndex);
+            MerchantOffer tradeOffer = tradeOfferList.get(this.tradeIndex);
             FindItemResult findResult = InvUtils.find(Items.EMERALD);
-            int requiredCount = tradeOffer.getOriginalFirstBuyItem().getCount();
+            int requiredCount = tradeOffer.getBaseCostA().getCount();
             int emeraldCount = findResult.found() ? findResult.count() : 0;
-            ItemStack firstStack = screenHandler.getSlot(0).getStack();
-            if (firstStack.isOf(Items.EMERALD)) {
+            ItemStack firstStack = screenHandler.getSlot(0).getItem();
+            if (firstStack.is(Items.EMERALD)) {
                 emeraldCount += firstStack.getCount();
             }
             if (emeraldCount < requiredCount) {
@@ -341,9 +343,10 @@ public class VillagerBookRoller extends WalkModule {
                 this.toggle();
                 return;
             }
-            if (tradeOffer.getSecondBuyItem().isPresent()) {
-                ItemStack secondStack = tradeOffer.getSecondBuyItem().get().itemStack();
-                if (secondStack.isOf(Items.BOOK)) {
+            if (tradeOffer.getItemCostB().isPresent()) {
+                ItemCost itemCostB = tradeOffer.getItemCostB().get();
+                ItemStack secondStack = itemCostB.itemStack();
+                if (secondStack.is(Items.BOOK)) {
                     FindItemResult bookResult = InvUtils.find(Items.BOOK);
                     if (!bookResult.found()) {
                         this.warning("需要书作为交易材料，但背包中没有");
@@ -352,9 +355,9 @@ public class VillagerBookRoller extends WalkModule {
                     }
                 }
             }
-            screenHandler.setRecipeIndex(this.tradeIndex);
-            screenHandler.switchTo(this.tradeIndex);
-            this.mc.getNetworkHandler().sendPacket(new SelectMerchantTradeC2SPacket(this.tradeIndex));
+            screenHandler.setSelectionHint(this.tradeIndex);
+            screenHandler.tryMoveItems(this.tradeIndex);
+            this.mc.getConnection().send(new ServerboundSelectTradePacket(this.tradeIndex));
             FindItemResult emptyResult = InvUtils.findEmpty();
             if (!emptyResult.found()) {
                 this.warning("背包没有格子了");
@@ -375,8 +378,8 @@ public class VillagerBookRoller extends WalkModule {
             return;
         }
         BlockPos lecternPos = this.currentTarget.getWorkPos();
-        BlockState blockState = this.mc.world.getBlockState(lecternPos);
-        if (!blockState.isOf(Blocks.LECTERN)) {
+        BlockState blockState = this.mc.level.getBlockState(lecternPos);
+        if (!blockState.is(Blocks.LECTERN)) {
             this.clearProfessionWaitStartTime = System.currentTimeMillis();
             this.delayNext(Steps.WAIT_PROFESSION_CLEAR);
             return;
@@ -392,7 +395,7 @@ public class VillagerBookRoller extends WalkModule {
             this.delayCloseNext(Steps.FINDING_TARGET);
             return;
         }
-        VillagerEntity villagerEntity = this.currentTarget.getVillager();
+        Villager villagerEntity = this.currentTarget.getVillager();
         if (villagerEntity == null) {
             this.delayCloseNext(Steps.FINDING_TARGET);
             return;
@@ -402,7 +405,7 @@ public class VillagerBookRoller extends WalkModule {
             this.delayCloseNext(Steps.FINDING_TARGET);
             return;
         }
-        Optional professionKey = villagerEntity.getVillagerData().profession().getKey();
+        Optional<ResourceKey<VillagerProfession>> professionKey = villagerEntity.getVillagerData().profession().unwrapKey();
         if (professionKey.isPresent() && professionKey.get() == VillagerProfession.NONE) {
             this.printLog("村民已失业，继续刷取");
             this.delayNext(Steps.PLACE_LECTERN);
@@ -415,24 +418,24 @@ public class VillagerBookRoller extends WalkModule {
         VillagerEntityWarp nearestTarget = null;
         double nearestDistance = Double.MAX_VALUE;
 
-        for (VillagerEntity villagerEntity : this.mc.world.getEntitiesByClass(
-            VillagerEntity.class, this.mc.player.getBoundingBox().expand(this.searchRange.get()), value -> true
+        for (Villager villagerEntity : this.mc.level.getEntitiesOfClass(
+            Villager.class, this.mc.player.getBoundingBox().inflate(this.searchRange.get()), value -> true
         )) {
-            Optional professionKey = villagerEntity.getVillagerData().profession().getKey();
+            Optional<ResourceKey<VillagerProfession>> professionKey = villagerEntity.getVillagerData().profession().unwrapKey();
             if (professionKey.isPresent() && professionKey.get() == VillagerProfession.NONE) {
-                BlockPos villagerPos = villagerEntity.getBlockPos();
+                BlockPos villagerPos = villagerEntity.blockPosition();
                 Direction validDirection = null;
                 BlockPos workPos = null;
 
-                for (Direction direction : Direction.Type.HORIZONTAL) {
-                    BlockPos offsetPos = villagerPos.offset(direction);
-                    BlockPos magmaPos = offsetPos.down();
-                    BlockState magmaState = this.mc.world.getBlockState(magmaPos);
-                    if (magmaState.isOf(Blocks.MAGMA_BLOCK)) {
-                        BlockState offsetState = this.mc.world.getBlockState(offsetPos);
+                for (Direction direction : Direction.Plane.HORIZONTAL) {
+                    BlockPos offsetPos = villagerPos.relative(direction);
+                    BlockPos magmaPos = offsetPos.below();
+                    BlockState magmaState = this.mc.level.getBlockState(magmaPos);
+                    if (magmaState.is(Blocks.MAGMA_BLOCK)) {
+                        BlockState offsetState = this.mc.level.getBlockState(offsetPos);
                         if (offsetState.isAir()) {
-                            BlockPos upPos = offsetPos.offset(direction);
-                            BlockState upState = this.mc.world.getBlockState(upPos.up());
+                            BlockPos upPos = offsetPos.relative(direction);
+                            BlockState upState = this.mc.level.getBlockState(upPos.above());
                             if (upState.isAir()) {
                                 validDirection = direction;
                                 workPos = offsetPos;
@@ -443,11 +446,11 @@ public class VillagerBookRoller extends WalkModule {
                 }
 
                 if (validDirection != null) {
-                    double distance = this.mc.player.getEntityPos().distanceTo(villagerPos.toCenterPos());
+                    double distance = this.mc.player.position().distanceTo(villagerPos.getCenter());
                     if (distance < nearestDistance) {
                         nearestDistance = distance;
-                        BlockPos operatePos = workPos.offset(validDirection);
-                        nearestTarget = new VillagerEntityWarp(VillagerType.图书管理员, villagerEntity.getUuid(), operatePos, validDirection, workPos);
+                        BlockPos operatePos = workPos.relative(validDirection);
+                        nearestTarget = new VillagerEntityWarp(VillagerType.图书管理员, villagerEntity.getUUID(), operatePos, validDirection, workPos);
                     }
                 }
             }
@@ -504,6 +507,7 @@ public class VillagerBookRoller extends WalkModule {
         this.currentTarget = null;
     }
 
+    @Override
     public String getInfoString() {
         return this.currentTarget != null ? "刷取中" : "搜索中";
     }

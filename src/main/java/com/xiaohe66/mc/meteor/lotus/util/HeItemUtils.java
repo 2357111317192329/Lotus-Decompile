@@ -3,11 +3,12 @@ package com.xiaohe66.mc.meteor.lotus.util;
 import java.util.Arrays;
 import java.util.List;
 import meteordevelopment.meteorclient.MeteorClient;
-import net.minecraft.item.FilledMapItem;
-import net.minecraft.item.Item;
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.Items;
-import net.minecraft.item.map.MapState;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.MapItem;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.saveddata.maps.MapItemSavedData;
 
 public class HeItemUtils {
     public static final List<Item> CARPETS = Arrays.asList(
@@ -77,7 +78,7 @@ public class HeItemUtils {
         if (itemStack.getItem() != Items.FILLED_MAP) {
             return false;
         } else {
-            MapState mapState = FilledMapItem.getMapState(itemStack, MeteorClient.mc.world);
+            MapItemSavedData mapState = MapItem.getSavedData(itemStack, MeteorClient.mc.level);
             return mapState.locked == locked;
         }
     }

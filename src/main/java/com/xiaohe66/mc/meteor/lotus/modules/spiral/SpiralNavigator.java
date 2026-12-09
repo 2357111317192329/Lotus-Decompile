@@ -1,8 +1,8 @@
 package com.xiaohe66.mc.meteor.lotus.modules.spiral;
 
 import com.xiaohe66.mc.meteor.lotus.modules.MosquitoCoilScan;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.util.math.MathHelper;
+import net.minecraft.client.Minecraft;
+import net.minecraft.util.Mth;
 
 public class SpiralNavigator {
     private static final double STEP_LENGTH = 1.5;
@@ -14,7 +14,7 @@ public class SpiralNavigator {
     private static final int REFINE_ROUNDS = 3;
     private static final double MIN_TURN = 1.0E-4;
     private static final double MAX_TURN = 0.25;
-    private final MinecraftClient mc = MinecraftClient.getInstance();
+    private final Minecraft mc = Minecraft.getInstance();
     private final MosquitoCoilScan scan;
     private double centerX;
     private double centerZ;
@@ -85,13 +85,13 @@ public class SpiralNavigator {
     }
 
     private void rotateYaw(float targetYaw, float maxTurn) {
-        float currentYaw = this.mc.player.getYaw();
+        float currentYaw = this.mc.player.getYRot();
         float deltaYaw = wrapDegrees(targetYaw - currentYaw);
         if (maxTurn <= 0.0F) {
-            this.mc.player.setYaw(currentYaw + deltaYaw);
+            this.mc.player.setYRot(currentYaw + deltaYaw);
         } else {
-            float clampedDelta = MathHelper.clamp(deltaYaw, -maxTurn, maxTurn);
-            this.mc.player.setYaw(currentYaw + clampedDelta);
+            float clampedDelta = Mth.clamp(deltaYaw, -maxTurn, maxTurn);
+            this.mc.player.setYRot(currentYaw + clampedDelta);
         }
     }
 

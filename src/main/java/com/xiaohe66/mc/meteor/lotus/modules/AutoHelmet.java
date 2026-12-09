@@ -10,17 +10,17 @@ import meteordevelopment.meteorclient.settings.Setting;
 import meteordevelopment.meteorclient.utils.Utils;
 import meteordevelopment.meteorclient.utils.player.InvUtils;
 import meteordevelopment.orbit.EventHandler;
-import net.minecraft.enchantment.Enchantment;
-import net.minecraft.enchantment.Enchantments;
-import net.minecraft.entity.Entity;
-import net.minecraft.entity.EquipmentSlot;
-import net.minecraft.entity.mob.PiglinEntity;
-import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.item.Item;
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.Items;
-import net.minecraft.registry.RegistryKey;
-import net.minecraft.registry.entry.RegistryEntry;
+import net.minecraft.core.Holder;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.monster.piglin.Piglin;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.enchantment.Enchantment;
+import net.minecraft.world.item.enchantment.Enchantments;
 
 import java.util.Set;
 
@@ -28,8 +28,8 @@ public class AutoHelmet extends BaseModule {
     private final Setting<Integer> distance = sgGeneral.add(new IntSetting.Builder().name("检测距离").description("检测猪灵的距离。").defaultValue(10).min(1).sliderMax(40).build());
     private final Setting<Integer> minTime = sgGeneral.add(new IntSetting.Builder().name("检测时间-tick").description("检测持续多少时间后开始切换头盔").defaultValue(5).min(1).sliderMax(64).build());
     private final Setting<Boolean> ignoreEmpty = sgGeneral.add(new BoolSetting.Builder().name("忽略空").description("没有穿戴头盔时, 不做切换").defaultValue(true).build());
-    private final Setting<Set<RegistryKey<Enchantment>>> avoidedEnchantments = sgGeneral.add(new EnchantmentListSetting.Builder().name("避免的附魔").description("应该避免的附魔.").defaultValue(Enchantments.BINDING_CURSE, Enchantments.FROST_WALKER).build());
-    private final Object2IntMap<RegistryEntry<Enchantment>> enchantments;
+    private final Setting<Set<ResourceKey<Enchantment>>> avoidedEnchantments = sgGeneral.add(new EnchantmentListSetting.Builder().name("避免的附魔").description("应该避免的附魔.").defaultValue(Enchantments.BINDING_CURSE, Enchantments.FROST_WALKER).build());
+    private final Object2IntMap<Holder<Enchantment>> enchantments;
     private long lastPiglinTime;
     private boolean timing;
 
@@ -51,7 +51,7 @@ public class AutoHelmet extends BaseModule {
         if (!this.checkAndDecrement()) {
             return;
         }
-        ItemStack headStack = this.mc.player.getEquippedStack(EquipmentSlot.HEAD);
+        ItemStack headStack = this.mc.player.getItemBySlot(EquipmentSlot.HEAD);
         Utils.getEnchantments(headStack, this.enchantments);
         if (this.enchantments.containsKey(Enchantments.BINDING_CURSE)) {
             return;
@@ -96,15 +96,15 @@ public class AutoHelmet extends BaseModule {
 
     private boolean needGold() {
         boolean hasPiglin = false;
-        for (Entity entity : this.mc.world.getEntities()) {
+        for (Entity entity : this.mc.level.entitiesForRendering()) {
             if (entity == this.mc.player) {
                 continue;
             }
-            if (entity instanceof PlayerEntity) {
+            if (entity instanceof Player) {
                 if (isWithinDistance(entity, this.mc.player, this.distance.get())) {
                     return false;
                 }
-            } else if (entity instanceof PiglinEntity && isWithinDistance(entity, this.mc.player, this.distance.get())) {
+            } else if (entity instanceof Piglin && isWithinDistance(entity, this.mc.player, this.distance.get())) {
                 hasPiglin = true;
             }
         }
@@ -112,12 +112,12 @@ public class AutoHelmet extends BaseModule {
     }
 
     public static boolean isWithinDistance(Entity entity, Entity other, double distance) {
-        return entity.squaredDistanceTo(other) <= distance * distance;
+        return entity.distanceToSqr(other) <= distance * distance;
     }
 
     private boolean hasAvoidedEnchantment() {
-        for (RegistryEntry<Enchantment> enchantment : this.enchantments.keySet()) {
-            if (enchantment.matches(this.avoidedEnchantments.get()::contains)) {
+        for (Holder<Enchantment> enchantment : this.enchantments.keySet()) {
+            if (enchantment.is(this.avoidedEnchantments.get()::contains)) {
                 return true;
             }
         }

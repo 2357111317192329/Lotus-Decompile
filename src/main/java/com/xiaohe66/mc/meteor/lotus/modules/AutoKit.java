@@ -24,13 +24,13 @@ import meteordevelopment.meteorclient.settings.Setting;
 import meteordevelopment.meteorclient.systems.modules.Modules;
 import meteordevelopment.meteorclient.utils.misc.Names;
 import meteordevelopment.meteorclient.utils.player.InvUtils;
-import net.minecraft.block.BlockState;
-import net.minecraft.block.ShulkerBoxBlock;
-import net.minecraft.entity.ItemEntity;
-import net.minecraft.item.Item;
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.Items;
-import net.minecraft.util.math.BlockPos;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.ShulkerBoxBlock;
+import net.minecraft.world.level.block.state.BlockState;
 
 public class AutoKit extends WarehouseModule {
     private final Setting<Integer> scanRange;
@@ -116,7 +116,7 @@ public class AutoKit extends WarehouseModule {
     private void doInit(Boolean enabled) {
         if (Boolean.TRUE.equals(enabled)) {
             this.initSetting.set(false);
-            if (this.mc.player != null && this.mc.world != null) {
+            if (this.mc.player != null && this.mc.level != null) {
                 try {
                     boolean success = this.initWarehouse();
                     if (!success) {
@@ -149,7 +149,7 @@ public class AutoKit extends WarehouseModule {
             this.warning("未检测到<杂盒>位置，请在对应展示框放置" + Names.get(this.miscBoxMarker.get()));
             return false;
         }
-        ItemStack mainHand = this.mc.player.getMainHandStack();
+        ItemStack mainHand = this.mc.player.getMainHandItem();
         if (!HeItemUtils.isShulkerBox(mainHand.getItem())) {
             this.warning("主手未持有潜影盒，请手持模板盒子后重新初始化");
             return false;
@@ -166,8 +166,8 @@ public class AutoKit extends WarehouseModule {
             } else {
                 ItemBo itemBo = new ItemBo(stack);
                 int count = stack.getCount();
-                if (count < stack.getMaxCount()) {
-                    int half = stack.getMaxCount() / 2;
+                if (count < stack.getMaxStackSize()) {
+                    int half = stack.getMaxStackSize() / 2;
                     count = count >= half ? half : 1;
                 }
                 this.template.add(new ItemQty(itemBo, count));
@@ -184,16 +184,16 @@ public class AutoKit extends WarehouseModule {
 
     private void dispatch() {
         List<ItemEntity> items = this.mc
-            .world
-            .getEntitiesByClass(ItemEntity.class, this.mc.player.getBoundingBox().expand(5.0), item -> HeItemUtils.isShulkerBox(item.getStack().getItem()));
+            .level
+            .getEntitiesOfClass(ItemEntity.class, this.mc.player.getBoundingBox().inflate(5.0), item -> HeItemUtils.isShulkerBox(item.getItem().getItem()));
         if (!items.isEmpty()) {
             ItemEntity itemEntity = items.getFirst();
             BlockPos blockPos = null;
-            if (itemEntity.getY() != this.mc.player.getBlockY()) {
-                blockPos = HePosUtils.getBlockPos(itemEntity.getEntityPos());
+            if (itemEntity.getY() != (double) this.mc.player.getBlockY()) {
+                blockPos = HePosUtils.getBlockPos(itemEntity.position());
             }
             if (blockPos == null) {
-                blockPos = itemEntity.getBlockPos();
+                blockPos = itemEntity.blockPosition();
             }
             this.gotoTargetIfNeed(blockPos, 0, Steps.NEXT, "捡kit");
         } else {
@@ -280,7 +280,7 @@ public class AutoKit extends WarehouseModule {
             } else {
                 this.currentPos = this.warehouseHelper.getUnmappedPosition(itemBo);
                 this.currentItem = itemBo;
-                BlockState state = this.mc.world.getBlockState(this.currentPos.getKitPos());
+                BlockState state = this.mc.level.getBlockState(this.currentPos.getKitPos());
                 if (state.isAir()) {
                     this.info("需要放kit");
                     this.closeNext(Steps.PLACE_KIT);
@@ -293,7 +293,7 @@ public class AutoKit extends WarehouseModule {
                 } else {
                     this.openChest(this.currentPos.getKitPos(), container -> {
                         Integer need = this.needed.get(itemBo);
-                        int takeCount = Math.min(need, itemBo.getItem().getMaxCount());
+                        int takeCount = Math.min(need, itemBo.getItem().getDefaultMaxStackSize());
                         ItemStack stack = this.nextScreenStack(s -> itemBo.isSameItem(s) && s.getCount() >= takeCount);
                         if (stack.isEmpty()) {
                             stack = this.nextScreenStack(itemBo::isSameItem);
@@ -328,7 +328,7 @@ public class AutoKit extends WarehouseModule {
                 this.info("放物品但身上没有, next");
                 this.closeNext(Steps.NEXT);
             } else {
-                BlockState state = this.mc.world.getBlockState(this.finishPos.getKitPos());
+                BlockState state = this.mc.level.getBlockState(this.finishPos.getKitPos());
                 if (state.isAir()) {
                     this.info("需要补空盒");
                     this.closeNext(Steps.PLACE_EMPTY_KIT);
@@ -343,7 +343,7 @@ public class AutoKit extends WarehouseModule {
                         if (this.isContainerFull()) {
                             this.kitFull();
                         } else {
-                            ItemStack slotStack = container.getSlot(this.templateIndex).getStack();
+                            ItemStack slotStack = container.getSlot(this.templateIndex).getItem();
                             if (slotStack.isEmpty()) {
                                 int slot = this.getCurPlayerSlot();
                                 if (itemQty.getCount() == stack.getCount()) {

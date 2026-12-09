@@ -1,5 +1,6 @@
 package com.xiaohe66.mc.meteor.lotus.modules;
 
+import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.blaze3d.vertex.VertexFormatElement;
 import com.xiaohe66.mc.meteor.lotus.event.WorldEntityRenderEvent;
 import com.xiaohe66.mc.meteor.lotus.modules.redstone.Marker;
@@ -42,26 +43,25 @@ import meteordevelopment.meteorclient.utils.render.color.SettingColor;
 import meteordevelopment.meteorclient.utils.world.BlockUtils;
 import meteordevelopment.meteorclient.utils.world.BlockUtils.MobSpawn;
 import meteordevelopment.orbit.EventHandler;
-import net.minecraft.block.BlockState;
-import net.minecraft.block.Blocks;
-import net.minecraft.block.SnowBlock;
-import net.minecraft.client.render.RenderLayer;
-import net.minecraft.client.render.RenderLayers;
-import net.minecraft.client.render.VertexConsumer;
-import net.minecraft.nbt.NbtCompound;
-import net.minecraft.nbt.NbtElement;
-import net.minecraft.nbt.NbtList;
-import net.minecraft.util.Identifier;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Direction;
-import net.minecraft.util.math.MathHelper;
-import net.minecraft.util.math.Vec3d;
-import net.minecraft.world.LightType;
-import net.minecraft.world.chunk.ChunkSection;
-import net.minecraft.world.chunk.WorldChunk;
+import net.minecraft.client.renderer.rendertype.RenderType;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.Tag;
+import net.minecraft.resources.Identifier;
+import net.minecraft.util.Mth;
+import net.minecraft.world.level.LightLayer;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.SnowLayerBlock;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.chunk.LevelChunk;
+import net.minecraft.world.level.chunk.LevelChunkSection;
+import net.minecraft.world.phys.Vec3;
 
 public class RedstoneAssist extends Module {
-    private static final Identifier LIGHT_LEVEL_TEXTURE = Identifier.of("lotus", "textures/misc/light_level_numbers.png");
+    private static final Identifier LIGHT_LEVEL_TEXTURE = Identifier.fromNamespaceAndPath("lotus", "textures/misc/light_level_numbers.png");
     private static final float[] CORNER_X = new float[]{-1.0F, -1.0F, 1.0F, 1.0F};
     private static final float[] CORNER_Z = new float[]{1.0F, -1.0F, -1.0F, 1.0F};
     private static final float[] CORNER_U = new float[]{0.0F, 0.0F, 0.25F, 0.25F};
@@ -169,8 +169,8 @@ public class RedstoneAssist extends Module {
     private final Map<SphereConfig, Integer> scanCooldownMap = new HashMap<>();
     private final Pool<Marker> markerPool = new Pool<>(Marker::new);
     private final List<Marker> markers = new ArrayList<>();
-    private final BlockPos.Mutable mutablePos = new BlockPos.Mutable();
-    private final BlockPos.Mutable mutableDownPos = new BlockPos.Mutable();
+    private final BlockPos.MutableBlockPos mutablePos = new BlockPos.MutableBlockPos();
+    private final BlockPos.MutableBlockPos mutableDownPos = new BlockPos.MutableBlockPos();
     private BlockPos lastScanPos;
     private Direction lastFacing;
     private int tickCounter;
@@ -188,12 +188,12 @@ public class RedstoneAssist extends Module {
 
     @EventHandler
     private void onTick(TickEvent.Pre event) {
-        if (this.mc.world != null && this.mc.player != null) {
+        if (this.mc.level != null && this.mc.player != null) {
             this.tickCounter++;
             this.scanSpheres();
             if (this.lightOverlay.get() && this.shouldRescan()) {
                 this.scanLightLevels();
-                this.lastScanPos = BlockPos.ofFloored(HePosUtils.getCameraPos());
+                this.lastScanPos = BlockPos.containing(HePosUtils.getCameraPos());
                 this.lastFacing = this.getCameraFacing();
                 this.lastScanTick = this.tickCounter;
                 this.rescanPending = false;
@@ -206,7 +206,7 @@ public class RedstoneAssist extends Module {
             if (this.tickCounter - this.lastScanTick >= this.fallbackRescanInterval.get()) {
                 return true;
             } else {
-                Vec3d cameraPos = HePosUtils.getCameraPos();
+                Vec3 cameraPos = HePosUtils.getCameraPos();
                 int distance = this.rescanDistance.get();
                 return !(Math.abs(cameraPos.x - this.lastScanPos.getX()) > distance)
                     && !(Math.abs(cameraPos.y - this.lastScanPos.getY()) > distance)
@@ -234,20 +234,20 @@ public class RedstoneAssist extends Module {
     private void scanLightLevels() {
         this.markerPool.freeAll(this.markers);
         this.markers.clear();
-        Vec3d cameraPos = HePosUtils.getCameraPos();
-        int cameraX = MathHelper.floor(cameraPos.x);
-        int cameraY = MathHelper.floor(cameraPos.y);
-        int cameraZ = MathHelper.floor(cameraPos.z);
+        Vec3 cameraPos = HePosUtils.getCameraPos();
+        int cameraX = Mth.floor(cameraPos.x);
+        int cameraY = Mth.floor(cameraPos.y);
+        int cameraZ = Mth.floor(cameraPos.z);
         int hRange = this.horizontalRange.get();
         int vRange = this.verticalRange.get();
         int hRangeSq = hRange * hRange;
         int threshold = this.spawnThreshold.get();
         boolean includeSmall = this.includeSmallMobs.get();
-        int minY = Math.max(this.mc.world.getBottomY(), cameraY - vRange);
-        int maxY = Math.min(this.mc.world.getTopYInclusive(), cameraY + vRange);
-        BlockPos.Mutable pos = this.mutablePos;
-        WorldChunk chunk = null;
-        ChunkSection[] sections = null;
+        int minY = Math.max(this.mc.level.getMinY(), cameraY - vRange);
+        int maxY = Math.min(this.mc.level.getMaxY(), cameraY + vRange);
+        BlockPos.MutableBlockPos pos = this.mutablePos;
+        LevelChunk chunk = null;
+        LevelChunkSection[] sections = null;
         int sectionTopY = Integer.MIN_VALUE;
         int chunkX = Integer.MIN_VALUE;
         int chunkZ = Integer.MIN_VALUE;
@@ -262,27 +262,27 @@ public class RedstoneAssist extends Module {
                     int curChunkX = x >> 4;
                     int curChunkZ = z >> 4;
                     if (curChunkX != chunkX || curChunkZ != chunkZ) {
-                        chunk = this.mc.world.getChunk(curChunkX, curChunkZ);
-                        sections = chunk.getSectionArray();
+                        chunk = this.mc.level.getChunk(curChunkX, curChunkZ);
+                        sections = chunk.getSections();
                         chunkX = curChunkX;
                         chunkZ = curChunkZ;
-                        int highestSection = chunk.getHighestNonEmptySection();
-                        sectionTopY = highestSection < 0 ? Integer.MIN_VALUE : this.mc.world.getBottomY() + (highestSection << 4) + 15;
+                        int highestSection = chunk.getHighestFilledSectionIndex();
+                        sectionTopY = highestSection < 0 ? Integer.MIN_VALUE : this.mc.level.getMinY() + (highestSection << 4) + 15;
                     }
 
                     if (!chunk.isEmpty()) {
                         int columnMaxY = Math.min(maxY, sectionTopY);
                         if (columnMaxY >= minY) {
-                            BlockState baseState = this.mc.world.getBlockState(pos.set(x, minY - 1, z));
+                            BlockState baseState = this.mc.level.getBlockState(pos.set(x, minY - 1, z));
                             int sectionIndex = Integer.MIN_VALUE;
 
                             for (int y = minY; y <= columnMaxY; y++) {
-                                int curSectionIndex = this.mc.world.getSectionIndex(y);
+                                int curSectionIndex = this.mc.level.getSectionIndex(y);
                                 if (curSectionIndex != sectionIndex) {
                                     sectionIndex = curSectionIndex;
-                                    if (curSectionIndex >= 0 && curSectionIndex < sections.length && sections[curSectionIndex].isEmpty()) {
+                                    if (curSectionIndex >= 0 && curSectionIndex < sections.length && sections[curSectionIndex].hasOnlyAir()) {
                                         y = (y & -16) + 15;
-                                        baseState = Blocks.AIR.getDefaultState();
+                                        baseState = Blocks.AIR.defaultBlockState();
                                         continue;
                                     }
                                 }
@@ -296,7 +296,7 @@ public class RedstoneAssist extends Module {
                                     if (mobSpawn != MobSpawn.Always && mobSpawn != MobSpawn.Potential) {
                                         if (HeBlockUtils.isReplaceable(state, pos)) {
                                             this.mutableDownPos.set(x, y - 1, z);
-                                            if (baseState.isSolidBlock(this.mc.world, this.mutableDownPos) && (HeBlockUtils.isAboveClear(pos) || includeSmall)) {
+                                            if (baseState.isRedstoneConductor(this.mc.level, this.mutableDownPos) && (HeBlockUtils.isAboveClear(pos) || includeSmall)) {
                                                 this.markers.add(this.markerPool.get().set(pos, true, this.getLightLevel(pos)));
                                             }
                                         }
@@ -330,11 +330,11 @@ public class RedstoneAssist extends Module {
                     double radiusSq = (double)radius * radius;
                     LongArrayList spawnablePosList = this.spawnableBlocksMap.computeIfAbsent(config, key -> new LongArrayList());
                     spawnablePosList.clear();
-                    BlockPos.Mutable pos = this.mutablePos;
+                    BlockPos.MutableBlockPos pos = this.mutablePos;
                     int minX = centerPos.getX() - radius;
                     int maxX = centerPos.getX() + radius;
-                    int minY = Math.max(this.mc.world.getBottomY(), centerPos.getY() - radius);
-                    int maxY = Math.min(this.mc.world.getTopYInclusive(), centerPos.getY() + radius);
+                    int minY = Math.max(this.mc.level.getMinY(), centerPos.getY() - radius);
+                    int maxY = Math.min(this.mc.level.getMaxY(), centerPos.getY() + radius);
                     int minZ = centerPos.getZ() - radius;
                     int maxZ = centerPos.getZ() + radius;
                     boolean includeSmall = config.includeSmallMobs.get();
@@ -353,9 +353,9 @@ public class RedstoneAssist extends Module {
                                     double offsetY = y + 0.5 - centerY;
                                     if (!(offsetY * offsetY > remainSq)) {
                                         pos.set(x, y, z);
-                                        if (this.isFullOpaqueCube(this.mc.world.getBlockState(pos), pos)) {
+                                        if (this.isFullOpaqueCube(this.mc.level.getBlockState(pos), pos)) {
                                             pos.set(x, y + 1, z);
-                                            BlockState aboveState = this.mc.world.getBlockState(pos);
+                                            BlockState aboveState = this.mc.level.getBlockState(pos);
                                             if (HeBlockUtils.isReplaceable(aboveState, pos)
                                                 && !HeBlockUtils.isRail(aboveState)
                                                 && (HeBlockUtils.isAboveClear(pos) || includeSmall)) {
@@ -368,17 +368,17 @@ public class RedstoneAssist extends Module {
                         }
                     }
 
-                    Vec3d cameraPos = HePosUtils.getCameraPos();
+                    Vec3 cameraPos = HePosUtils.getCameraPos();
                     spawnablePosList.sort((posA, posB) -> Double.compare(getSquaredDistance(posA, cameraPos), getSquaredDistance(posB, cameraPos)));
                 }
             }
         }
     }
 
-    private static double getSquaredDistance(long packedPos, Vec3d pos) {
-        double dx = BlockPos.unpackLongX(packedPos) + 0.5 - pos.x;
-        double dy = BlockPos.unpackLongY(packedPos) + 0.5 - pos.y;
-        double dz = BlockPos.unpackLongZ(packedPos) + 0.5 - pos.z;
+    private static double getSquaredDistance(long packedPos, Vec3 pos) {
+        double dx = BlockPos.getX(packedPos) + 0.5 - pos.x;
+        double dy = BlockPos.getY(packedPos) + 0.5 - pos.y;
+        double dz = BlockPos.getZ(packedPos) + 0.5 - pos.z;
         return dx * dx + dy * dy + dz * dz;
     }
 
@@ -409,11 +409,11 @@ public class RedstoneAssist extends Module {
     @EventHandler
     private void onWorldRender(WorldEntityRenderEvent event) {
         if (this.lightOverlay.get() && this.showNumber.get() && !this.markers.isEmpty()) {
-            RenderLayer renderLayer = this.seeThroughBlocks.get() ? RenderLayers.textSeeThrough(LIGHT_LEVEL_TEXTURE) : RenderLayers.text(LIGHT_LEVEL_TEXTURE);
-            boolean hasLightUv = renderLayer.getVertexFormat().contains(VertexFormatElement.UV2);
-            Vec3d cameraPos = event.getPos();
+            RenderType renderType = this.seeThroughBlocks.get() ? RenderTypes.textSeeThrough(LIGHT_LEVEL_TEXTURE) : RenderTypes.text(LIGHT_LEVEL_TEXTURE);
+            boolean hasLightUv = renderType.format().contains(VertexFormatElement.UV2);
+            Vec3 cameraPos = event.getPos();
             double scale = this.numberScale.get() * 2.0;
-            double angle = Math.toRadians(180.0 - this.getCameraFacing().getPositiveHorizontalDegrees());
+            double angle = Math.toRadians(180.0 - this.getCameraFacing().toYRot());
             float cos = (float)Math.cos(angle);
             float sin = (float)Math.sin(angle);
             float[] cornerX = new float[4];
@@ -425,15 +425,15 @@ public class RedstoneAssist extends Module {
             }
 
             event.getCommandQueue()
-                .submitCustom(
+                .submitCustomGeometry(
                     event.getMatrixStack(),
-                    renderLayer,
-                    (matrixStack, vertexConsumer) -> {
+                    renderType,
+                    (pose, vertexConsumer) -> {
                         for (Marker marker : this.markers) {
                             float x = (float)(marker.x + 0.5 - cameraPos.x);
                             float y = (float)(marker.y + 0.01 - cameraPos.y);
                             float z = (float)(marker.z + 0.5 - cameraPos.z);
-                            int lightLevel = MathHelper.clamp(marker.lightLevel, 0, 15);
+                            int lightLevel = Mth.clamp(marker.lightLevel, 0, 15);
                             float u = (lightLevel & 3) * 0.25F;
                             float v = (lightLevel >> 2) * 0.25F;
                             Color color = marker.safe ? this.safeColor.get() : this.spawnColor.get();
@@ -443,11 +443,11 @@ public class RedstoneAssist extends Module {
                             int alpha = color.a;
 
                             for (int i = 0; i < 4; i++) {
-                                VertexConsumer consumer = vertexConsumer.vertex(matrixStack, x + cornerX[i], y, z + cornerZ[i])
-                                    .color(red, green, blue, alpha)
-                                    .texture(u + CORNER_U[i], v + CORNER_V[i]);
+                                VertexConsumer consumer = vertexConsumer.addVertex(pose, x + cornerX[i], y, z + cornerZ[i])
+                                    .setColor(red, green, blue, alpha)
+                                    .setUv(u + CORNER_U[i], v + CORNER_V[i]);
                                 if (hasLightUv) {
-                                    consumer.light(15728880);
+                                    consumer.setLight(15728880);
                                 }
                             }
                         }
@@ -473,9 +473,9 @@ public class RedstoneAssist extends Module {
 
             for (int i = 0; i < renderCount; i++) {
                 long packedPos = spawnablePosList.getLong(i);
-                double x = BlockPos.unpackLongX(packedPos);
-                double z = BlockPos.unpackLongZ(packedPos);
-                double y = BlockPos.unpackLongY(packedPos) + 1.005;
+                double x = BlockPos.getX(packedPos);
+                double z = BlockPos.getZ(packedPos);
+                double y = BlockPos.getY(packedPos) + 1.005;
                 renderer.quad(x, y, z, x, y, z + 1.0, x + 1.0, y, z + 1.0, x + 1.0, y, z, color);
                 renderer.line(x, y, z, x + 1.0, y, z, lineColor);
                 renderer.line(x + 1.0, y, z, x + 1.0, y, z + 1.0, lineColor);
@@ -529,29 +529,29 @@ public class RedstoneAssist extends Module {
     }
 
     private int getLightLevel(BlockPos pos) {
-        return this.mc.world.getLightLevel(LightType.BLOCK, pos);
+        return this.mc.level.getBrightness(LightLayer.BLOCK, pos);
     }
 
     private MobSpawn getMobSpawn(BlockPos pos, BlockState state, BlockState baseState, int threshold) {
-        boolean thinSnow = state.getBlock() instanceof SnowBlock && state.get(SnowBlock.LAYERS) == 1;
+        boolean thinSnow = state.getBlock() instanceof SnowLayerBlock && state.getValue(SnowLayerBlock.LAYERS) == 1;
         if (!HeBlockUtils.isReplaceable(state, pos) && !thinSnow) {
             return MobSpawn.Never;
         } else if (!BlockUtils.isValidSpawnBlock(baseState)) {
             return MobSpawn.Never;
-        } else if (this.mc.world.getLightLevel(LightType.BLOCK, pos) > threshold) {
+        } else if (this.mc.level.getBrightness(LightLayer.BLOCK, pos) > threshold) {
             return MobSpawn.Never;
         } else {
-            return this.mc.world.getLightLevel(LightType.SKY, pos) > threshold ? MobSpawn.Potential : MobSpawn.Always;
+            return this.mc.level.getBrightness(LightLayer.SKY, pos) > threshold ? MobSpawn.Potential : MobSpawn.Always;
         }
     }
 
     private boolean isFullOpaqueCube(BlockState state, BlockPos pos) {
-        return state.isSolidBlock(this.mc.world, pos) && state.isOpaque() && state.isFullCube(this.mc.world, pos);
+        return state.isRedstoneConductor(this.mc.level, pos) && state.canOcclude() && state.isCollisionShapeFullBlock(this.mc.level, pos);
     }
 
     private Direction getCameraFacing() {
         Freecam freecam = Modules.get().get(Freecam.class);
-        return freecam != null && freecam.isActive() ? Direction.fromHorizontalDegrees(freecam.yaw) : this.mc.player.getHorizontalFacing();
+        return freecam != null && freecam.isActive() ? Direction.fromYRot(freecam.yaw) : this.mc.player.getDirection();
     }
 
     public WWidget getWidget(GuiTheme guiTheme) {
@@ -573,8 +573,8 @@ public class RedstoneAssist extends Module {
             wButton.action = () -> this.mc.setScreen(new SphereEditScreen(guiTheme, sphereConfig));
             WButton wButton2 = wTable.add(guiTheme.button("定位到玩家")).widget();
             wButton2.action = () -> {
-                Vec3d cameraPos = HePosUtils.getCameraPos();
-                sphereConfig.center.set(BlockPos.ofFloored(cameraPos));
+                Vec3 cameraPos = HePosUtils.getCameraPos();
+                sphereConfig.center.set(BlockPos.containing(cameraPos));
             };
             WMinus wMinus = wTable.add(guiTheme.minus()).widget();
             wMinus.action = () -> {
@@ -590,8 +590,8 @@ public class RedstoneAssist extends Module {
         WTable wTable2 = wVerticalList.add(guiTheme.table()).expandX().widget();
         WButton wButton3 = wTable2.add(guiTheme.button("添加球体")).expandX().widget();
         wButton3.action = () -> {
-            Vec3d cameraPos = HePosUtils.getCameraPos();
-            BlockPos playerPos = BlockPos.ofFloored(cameraPos);
+            Vec3 cameraPos = HePosUtils.getCameraPos();
+            BlockPos playerPos = BlockPos.containing(cameraPos);
             this.sphereConfigs.add(new SphereConfig("球体" + (this.sphereConfigs.size() + 1), playerPos));
             wVerticalList.clear();
             this.fillSphereWidgets(guiTheme, wVerticalList);
@@ -599,9 +599,9 @@ public class RedstoneAssist extends Module {
         wTable2.row();
     }
 
-    public NbtCompound toTag() {
-        NbtCompound nbt = super.toTag();
-        NbtList sphereList = new NbtList();
+    public CompoundTag toTag() {
+        CompoundTag nbt = super.toTag();
+        ListTag sphereList = new ListTag();
 
         for (SphereConfig sphereConfig : this.sphereConfigs) {
             sphereList.add(sphereConfig.settings.toTag());
@@ -611,16 +611,16 @@ public class RedstoneAssist extends Module {
         return nbt;
     }
 
-    public Module fromTag(NbtCompound nbt) {
+    public Module fromTag(CompoundTag nbt) {
         super.fromTag(nbt);
         this.sphereConfigs.clear();
         this.spawnableBlocksMap.clear();
         this.scanCooldownMap.clear();
         if (nbt.contains("spheres")) {
-            for (NbtElement element : nbt.getListOrEmpty("spheres")) {
-                if (element.getType() == 10) {
-                    SphereConfig sphereConfig = new SphereConfig("", BlockPos.ORIGIN);
-                    sphereConfig.settings.fromTag((NbtCompound)element);
+            for (Tag element : nbt.getListOrEmpty("spheres")) {
+                if (element.getId() == 10) {
+                    SphereConfig sphereConfig = new SphereConfig("", BlockPos.ZERO);
+                    sphereConfig.settings.fromTag((CompoundTag)element);
                     this.sphereConfigs.add(sphereConfig);
                 }
             }

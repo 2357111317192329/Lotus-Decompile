@@ -27,34 +27,33 @@ import meteordevelopment.meteorclient.utils.misc.Names;
 import meteordevelopment.meteorclient.utils.player.ChatUtils;
 import meteordevelopment.meteorclient.utils.player.FindItemResult;
 import meteordevelopment.meteorclient.utils.player.InvUtils;
-import net.minecraft.block.BlockState;
-import net.minecraft.block.entity.BlockEntity;
-import net.minecraft.block.entity.BlockEntityType;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.enchantment.Enchantment;
-import net.minecraft.entity.Entity;
-import net.minecraft.entity.EntityType;
-import net.minecraft.entity.decoration.ItemFrameEntity;
-import net.minecraft.entity.passive.VillagerEntity;
-import net.minecraft.entity.player.PlayerInventory;
-import net.minecraft.entity.projectile.ProjectileUtil;
-import net.minecraft.item.Item;
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.Items;
-import net.minecraft.network.packet.c2s.play.SelectMerchantTradeC2SPacket;
-import net.minecraft.registry.RegistryKey;
-import net.minecraft.screen.MerchantScreenHandler;
-import net.minecraft.screen.ScreenHandler;
-import net.minecraft.util.ActionResult;
-import net.minecraft.util.Hand;
-import net.minecraft.util.hit.EntityHitResult;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Direction;
-import net.minecraft.util.math.Vec3d;
-import net.minecraft.village.TradeOffer;
-import net.minecraft.village.TradeOfferList;
-import net.minecraft.village.TradedItem;
-import net.minecraft.world.GameMode;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.network.protocol.game.ServerboundSelectTradePacket;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.decoration.ItemFrame;
+import net.minecraft.world.entity.npc.villager.Villager;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.entity.projectile.ProjectileUtil;
+import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.MerchantMenu;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.enchantment.Enchantment;
+import net.minecraft.world.item.trading.ItemCost;
+import net.minecraft.world.item.trading.MerchantOffer;
+import net.minecraft.world.item.trading.MerchantOffers;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.entity.BlockEntityType;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.EntityHitResult;
+import net.minecraft.world.phys.Vec3;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -146,8 +145,8 @@ public class VillagerTrader extends WalkModule implements AbstractGameEventListe
         if (!this.isReady()) {
             this.toggle();
         } else {
-            GameMode gameMode = this.mc.interactionManager.getCurrentGameMode();
-            if (gameMode == GameMode.CREATIVE || gameMode == GameMode.SURVIVAL) {
+            GameType gameMode = this.mc.gameMode.getPlayerMode();
+            if (gameMode == GameType.CREATIVE || gameMode == GameType.SURVIVAL) {
                 super.onActivate();
                 if (this.villagerList.isEmpty()) {
                     this.warning("启动前没有初始化, 自动初始化");
@@ -196,9 +195,9 @@ public class VillagerTrader extends WalkModule implements AbstractGameEventListe
         for (BlockEntity blockEntity : Utils.blockEntities()) {
             BlockEntityType<?> blockEntityType = blockEntity.getType();
             if (BlockEntityType.BARREL.equals(blockEntityType)) {
-                double distance = this.mc.player.getEntityPos().distanceTo(blockEntity.getPos().toCenterPos());
+                double distance = this.mc.player.position().distanceTo(blockEntity.getBlockPos().getCenter());
                 if (distance < this.supplyRange.get() && distance < nearestBarrelDistance) {
-                    moneyPos = blockEntity.getPos();
+                    moneyPos = blockEntity.getBlockPos();
                     nearestBarrelDistance = distance;
                 }
             }
@@ -238,8 +237,8 @@ public class VillagerTrader extends WalkModule implements AbstractGameEventListe
     }
 
     private BlockPos getTakeBookPos() {
-        for (ItemFrameEntity itemFrame : this.mc.world.getEntitiesByClass(
-            ItemFrameEntity.class, this.mc.player.getBoundingBox().expand(this.supplyRange.get()), value -> value.getHeldItemStack().getItem() == Items.BOOK
+        for (ItemFrame itemFrame : this.mc.level.getEntitiesOfClass(
+            ItemFrame.class, this.mc.player.getBoundingBox().inflate(this.supplyRange.get()), value -> value.getItem().getItem() == Items.BOOK
         )) {
             Optional<BlockPos> chestPos = HePosUtils.getOtherChestPos(itemFrame);
             if (chestPos.isPresent()) {
@@ -257,7 +256,7 @@ public class VillagerTrader extends WalkModule implements AbstractGameEventListe
             }
 
             if (villagerSettingWarp.getType() == VillagerType.图书管理员) {
-                for (RegistryKey<Enchantment> enchantment : villagerSettingWarp.getBuyEnchantment()) {
+                for (ResourceKey<Enchantment> enchantment : villagerSettingWarp.getBuyEnchantment()) {
                     buyVillagerItemList.add(new ItemBo(Items.ENCHANTED_BOOK, enchantment));
                 }
             }
@@ -304,8 +303,8 @@ public class VillagerTrader extends WalkModule implements AbstractGameEventListe
     private boolean needClean() {
         FindItemResult findResult = InvUtils.find(Items.EMERALD);
         int count = findResult.found() ? findResult.count() : 0;
-        if (this.mc.player.currentScreenHandler instanceof MerchantScreenHandler screenHandler) {
-            ItemStack stack = screenHandler.getSlot(0).getStack();
+        if (this.mc.player.containerMenu instanceof MerchantMenu screenHandler) {
+            ItemStack stack = screenHandler.getSlot(0).getItem();
             this.breakStep("needClear itemStack : " + stack);
             if (stack.getItem() == Items.EMERALD) {
                 count += stack.getCount();
@@ -322,11 +321,11 @@ public class VillagerTrader extends WalkModule implements AbstractGameEventListe
             if (bookCount < 12) {
                 return true;
             }
-            PlayerInventory inventory = this.mc.player.getInventory();
+            Inventory inventory = this.mc.player.getInventory();
             int emptyQty = 0;
 
             for (int slotIndex = 0; slotIndex < 36; slotIndex++) {
-                ItemStack stack = inventory.getStack(slotIndex);
+                ItemStack stack = inventory.getItem(slotIndex);
                 if (stack.isEmpty()) {
                     emptyQty++;
                 }
@@ -339,10 +338,10 @@ public class VillagerTrader extends WalkModule implements AbstractGameEventListe
         if (count < need) {
             return true;
         }
-        PlayerInventory inventory = this.mc.player.getInventory();
+        Inventory inventory = this.mc.player.getInventory();
 
         for (int slotIndex = 0; slotIndex < 36; slotIndex++) {
-            ItemStack stack = inventory.getStack(slotIndex);
+            ItemStack stack = inventory.getItem(slotIndex);
             if (stack.isEmpty()) {
                 return false;
             }
@@ -352,17 +351,17 @@ public class VillagerTrader extends WalkModule implements AbstractGameEventListe
     }
 
     private void executeTrade() {
-        if (!(this.mc.player.currentScreenHandler instanceof MerchantScreenHandler screenHandler)) {
+        if (!(this.mc.player.containerMenu instanceof MerchantMenu screenHandler)) {
             this.setDelay();
             this.step = Steps.OPEN_TRADE;
         } else {
-            TradeOfferList tradeOfferList = screenHandler.getRecipes();
+            MerchantOffers tradeOfferList = screenHandler.getOffers();
 
             for (; this.tradeIndex < tradeOfferList.size(); this.tradeIndex++) {
-                TradeOffer tradeOffer = tradeOfferList.get(this.tradeIndex);
-                ItemStack sellStack = tradeOffer.getSellItem();
+                MerchantOffer tradeOffer = tradeOfferList.get(this.tradeIndex);
+                ItemStack sellStack = tradeOffer.getResult();
                 Item sellItem = sellStack.getItem();
-                TradedItem tradedItem = tradeOffer.getFirstBuyItem();
+                ItemCost tradedItem = tradeOffer.getItemCostA();
                 if (tradeOffer.getMaxUses() > tradeOffer.getUses()) {
                     ItemStack firstBuyStack = tradedItem.itemStack();
                     Item firstBuyItem = firstBuyStack.getItem();
@@ -371,23 +370,23 @@ public class VillagerTrader extends WalkModule implements AbstractGameEventListe
                         if (this.curVillagerSettingWarp.getBuyItem().contains(sellItem)) {
                             need = true;
                         } else if (this.curVillagerSettingWarp.getType() == VillagerType.图书管理员 && sellItem == Items.ENCHANTED_BOOK) {
-                            RegistryKey<Enchantment> enchantmentOne = EnchantmentUtils.getEnchantmentOne(sellStack);
+                            ResourceKey<Enchantment> enchantmentOne = EnchantmentUtils.getEnchantmentOne(sellStack);
                             need = this.curVillagerSettingWarp.getBuyEnchantment().contains(enchantmentOne);
                         }
                     }
 
                     if (need) {
-                        int originCount = tradeOffer.getOriginalFirstBuyItem().getCount();
-                        int sellCount = originCount + tradeOffer.getSpecialPrice();
-                        if (tradeOffer.getDemandBonus() > 0) {
-                            sellCount = (int) (sellCount + originCount * tradeOffer.getPriceMultiplier() * tradeOffer.getDemandBonus());
+                        int originCount = tradeOffer.getBaseCostA().getCount();
+                        int sellCount = originCount + tradeOffer.getSpecialPriceDiff();
+                        if (tradeOffer.getDemand() > 0) {
+                            sellCount = (int) (sellCount + originCount * tradeOffer.getPriceMultiplier() * tradeOffer.getDemand());
                         }
 
                         this.breakStep("priceMultiplier : " + tradeOffer.getPriceMultiplier());
-                        this.breakStep("demandBonus : " + tradeOffer.getDemandBonus());
+                        this.breakStep("demandBonus : " + tradeOffer.getDemand());
                         this.breakStep("firstBuyItemCount : " + tradedItem.count());
                         this.breakStep("originCount : " + originCount);
-                        this.breakStep("specialPrice : " + tradeOffer.getSpecialPrice());
+                        this.breakStep("specialPrice : " + tradeOffer.getSpecialPriceDiff());
                         this.breakStep("sellCount : " + sellCount);
                         if (sellCount <= this.curVillagerSettingWarp.getMaxMoney()) {
                             if (this.needClean()) {
@@ -395,9 +394,9 @@ public class VillagerTrader extends WalkModule implements AbstractGameEventListe
                                 return;
                             }
 
-                            screenHandler.setRecipeIndex(this.tradeIndex);
-                            screenHandler.switchTo(this.tradeIndex);
-                            MinecraftClient.getInstance().getNetworkHandler().sendPacket(new SelectMerchantTradeC2SPacket(this.tradeIndex));
+                            screenHandler.setSelectionHint(this.tradeIndex);
+                            screenHandler.tryMoveItems(this.tradeIndex);
+                            this.mc.getConnection().send(new ServerboundSelectTradePacket(this.tradeIndex));
                             InvUtils.shiftClick().slotId(2);
                             this.setDelay();
                             return;
@@ -415,13 +414,13 @@ public class VillagerTrader extends WalkModule implements AbstractGameEventListe
     }
 
     private void openTrade() {
-        VillagerEntity villagerEntity = this.currentVillager.getVillager();
+        Villager villagerEntity = this.currentVillager.getVillager();
         if (villagerEntity == null) {
             this.currentVillager.setLastTradeTime(this.mcTime());
             this.next();
         } else {
-            Vec3d villagerPos = villagerEntity.getEntityPos();
-            Vec3d playerPos = this.mc.player.getEntityPos();
+            Vec3 villagerPos = villagerEntity.position();
+            Vec3 playerPos = this.mc.player.position();
             double distance = villagerPos.distanceTo(playerPos);
             if (distance > this.minDistance.get() + 0.5) {
                 this.breakStep("distance false");
@@ -433,16 +432,18 @@ public class VillagerTrader extends WalkModule implements AbstractGameEventListe
                 this.next();
             } else {
                 this.breakStep("openTrade");
-                EntityHitResult entityHitResult = ProjectileUtil.raycast(
-                    this.mc.player, playerPos, villagerPos, villagerEntity.getBoundingBox(), Entity::canHit, playerPos.squaredDistanceTo(villagerPos)
+                EntityHitResult entityHitResult = ProjectileUtil.getEntityHitResult(
+                    this.mc.player, playerPos, villagerPos, villagerEntity.getBoundingBox(), Entity::isPickable, playerPos.distanceToSqr(villagerPos)
                 );
                 if (entityHitResult == null) {
                     if (this.debug.get()) {
                         this.info("射线检测不通过");
                     }
 
-                    HeRotationUtils.rotate(villagerEntity.getEyePos(), () -> {
-                        this.mc.interactionManager.interactEntity(this.mc.player, villagerEntity, Hand.MAIN_HAND);
+                    HeRotationUtils.rotate(villagerEntity.getEyePosition(), () -> {
+                        this.mc.gameMode.interact(
+                            this.mc.player, villagerEntity, new EntityHitResult(villagerEntity, villagerEntity.getBoundingBox().getCenter()), InteractionHand.MAIN_HAND
+                        );
                         this.step = Steps.EXECUTE_TRADE;
                     });
                 } else {
@@ -450,10 +451,12 @@ public class VillagerTrader extends WalkModule implements AbstractGameEventListe
                         this.info("射线检测通过");
                     }
 
-                    HeRotationUtils.rotate(entityHitResult.getPos(), () -> {
-                        ActionResult actionResult = this.mc.interactionManager.interactEntityAtLocation(this.mc.player, villagerEntity, entityHitResult, Hand.MAIN_HAND);
-                        if (!actionResult.isAccepted()) {
-                            this.mc.interactionManager.interactEntity(this.mc.player, villagerEntity, Hand.MAIN_HAND);
+                    HeRotationUtils.rotate(entityHitResult.getLocation(), () -> {
+                        InteractionResult actionResult = this.mc.gameMode.interact(this.mc.player, villagerEntity, entityHitResult, InteractionHand.MAIN_HAND);
+                        if (!actionResult.consumesAction()) {
+                            this.mc.gameMode.interact(
+                                this.mc.player, villagerEntity, new EntityHitResult(villagerEntity, villagerEntity.getBoundingBox().getCenter()), InteractionHand.MAIN_HAND
+                            );
                             this.step = Steps.EXECUTE_TRADE;
                         } else {
                             ChatUtils.error("无法打开交易界面，重试中...");
@@ -524,7 +527,7 @@ public class VillagerTrader extends WalkModule implements AbstractGameEventListe
         }
 
         VillagerEntityWarp best = null;
-        Vec3d playerPos = this.mc.player.getEntityPos();
+        Vec3 playerPos = this.mc.player.position();
         double nearestDistance = Double.MAX_VALUE;
 
         for (VillagerEntityWarp warp : validVillagerList) {
@@ -544,7 +547,7 @@ public class VillagerTrader extends WalkModule implements AbstractGameEventListe
             this.printLog("find next : {}", best.getOperatePosCenter());
             this.currentVillager = best;
             BlockPos targetPos = this.currentVillager.getOperatePos();
-            if (!targetPos.isWithinDistance(this.mc.player.getEntityPos(), 300.0)) {
+            if (!targetPos.closerToCenterThan(this.mc.player.position(), 300.0)) {
                 this.warning("寻路距离过远");
                 this.toggle();
             } else {
@@ -606,7 +609,7 @@ public class VillagerTrader extends WalkModule implements AbstractGameEventListe
     }
 
     private boolean tryPut() {
-        Vec3d playerPos = this.mc.player.getEntityPos();
+        Vec3 playerPos = this.mc.player.position();
         ItemBo best = null;
         double nearestDistance = Double.MAX_VALUE;
 
@@ -614,7 +617,7 @@ public class VillagerTrader extends WalkModule implements AbstractGameEventListe
             ItemStack nextStack = this.findPlayerStackSkipLocked(buyVillagerItem::isSameItem);
             if (!nextStack.isEmpty()) {
                 BlockPos putPos = this.putPosMap.get(buyVillagerItem);
-                double distance = putPos.toCenterPos().distanceTo(playerPos);
+                double distance = putPos.getCenter().distanceTo(playerPos);
                 if (distance < nearestDistance) {
                     best = buyVillagerItem;
                     nearestDistance = distance;
@@ -663,20 +666,20 @@ public class VillagerTrader extends WalkModule implements AbstractGameEventListe
     }
 
     private boolean isKitPos(BlockPos pos) {
-        BlockState blockState = this.mc.world.getBlockState(pos);
+        BlockState blockState = this.mc.level.getBlockState(pos);
         return HeItemUtils.isShulkerBox(blockState.getBlock().asItem());
     }
 
-    private boolean isScreenFullOfItem(ScreenHandler screenHandler) {
+    private boolean isScreenFullOfItem(AbstractContainerMenu screenHandler) {
         int size = this.getScreenMainSize();
 
         for (int slotIndex = 0; slotIndex < size; slotIndex++) {
-            ItemStack stack = screenHandler.getSlot(slotIndex).getStack();
+            ItemStack stack = screenHandler.getSlot(slotIndex).getItem();
             if (stack.isEmpty()) {
                 return false;
             }
 
-            if (this.curPutVillagerItem.isSameItem(stack) && stack.getCount() < stack.getMaxCount()) {
+            if (this.curPutVillagerItem.isSameItem(stack) && stack.getCount() < stack.getMaxStackSize()) {
                 return false;
             }
         }
@@ -701,13 +704,13 @@ public class VillagerTrader extends WalkModule implements AbstractGameEventListe
     private List<VillagerEntityWarp> getVillagerEntity() {
         List<VillagerEntityWarp> villagerList = new ArrayList<>();
 
-        for (Entity entity : this.mc.world.getEntities()) {
+        for (Entity entity : this.mc.level.entitiesForRendering()) {
             if (!EntityType.VILLAGER.equals(entity.getType())) {
                 continue;
             }
-            double y = entity.getEntityPos().getY() - this.mc.player.getY();
+            double y = entity.position().y() - this.mc.player.getY();
             if (y >= -2.0 && y <= 2.0) {
-                VillagerEntity villagerEntity = (VillagerEntity) entity;
+                Villager villagerEntity = (Villager) entity;
                 VillagerType villagerType = VillagerType.fromEntry(villagerEntity.getVillagerData().profession());
                 if (villagerType == null) {
                     continue;
@@ -725,7 +728,7 @@ public class VillagerTrader extends WalkModule implements AbstractGameEventListe
                         pos = this.getOperatePos(villagerEntity, villagerType, Direction.NORTH);
                     }
                     if (pos != null) {
-                        villagerList.add(new VillagerEntityWarp(villagerType, villagerEntity.getUuid(), pos));
+                        villagerList.add(new VillagerEntityWarp(villagerType, villagerEntity.getUUID(), pos));
                     }
                 }
             }
@@ -734,13 +737,13 @@ public class VillagerTrader extends WalkModule implements AbstractGameEventListe
         return villagerList;
     }
 
-    private BlockPos getOperatePos(VillagerEntity villagerEntity, VillagerType villagerType, Direction direction) {
-        BlockPos workPos = villagerEntity.getBlockPos().offset(direction);
-        BlockState blockState = this.mc.world.getBlockState(workPos);
+    private BlockPos getOperatePos(Villager villagerEntity, VillagerType villagerType, Direction direction) {
+        BlockPos workPos = villagerEntity.blockPosition().relative(direction);
+        BlockState blockState = this.mc.level.getBlockState(workPos);
         if (blockState.getBlock().asItem() == villagerType.getItem()) {
-            BlockPos operatePos = workPos.offset(direction);
-            BlockPos checkPos = operatePos.add(0, 1, 0);
-            if (this.mc.world.getBlockState(checkPos).isAir()) {
+            BlockPos operatePos = workPos.relative(direction);
+            BlockPos checkPos = operatePos.offset(0, 1, 0);
+            if (this.mc.level.getBlockState(checkPos).isAir()) {
                 return operatePos;
             }
         }

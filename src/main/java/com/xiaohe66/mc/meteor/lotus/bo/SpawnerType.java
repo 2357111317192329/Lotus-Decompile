@@ -1,7 +1,7 @@
 package com.xiaohe66.mc.meteor.lotus.bo;
 
 import java.util.Set;
-import net.minecraft.entity.EntityType;
+import net.minecraft.world.entity.EntityType;
 
 public enum SpawnerType {
     DUNGEON(

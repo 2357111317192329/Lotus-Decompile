@@ -4,7 +4,7 @@ import meteordevelopment.meteorclient.MeteorClient;
 import meteordevelopment.meteorclient.events.render.Render3DEvent;
 import meteordevelopment.meteorclient.renderer.ShapeMode;
 import meteordevelopment.orbit.EventHandler;
-import net.minecraft.util.math.BlockPos;
+import net.minecraft.core.BlockPos;
 
 /**
  * 渲染 AutoPrinterMap 当前所在地图画区块(128x128)的边框与填充。
@@ -24,10 +24,10 @@ class AutoPrinterMapRenderListener {
         if (!this.printerModule.renderMapRegion.get()) {
             return;
         }
-        if (MeteorClient.mc.player == null || MeteorClient.mc.world == null) {
+        if (MeteorClient.mc.player == null || MeteorClient.mc.level == null) {
             return;
         }
-        BlockPos playerPos = MeteorClient.mc.player.getBlockPos();
+        BlockPos playerPos = MeteorClient.mc.player.blockPosition();
         int minX = Math.floorDiv(playerPos.getX() + 64, 128) * 128 - 64;
         int minZ = Math.floorDiv(playerPos.getZ() + 64, 128) * 128 - 64;
         int y = playerPos.getY();

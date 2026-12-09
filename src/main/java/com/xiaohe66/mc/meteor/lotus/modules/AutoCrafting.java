@@ -13,22 +13,23 @@ import meteordevelopment.meteorclient.utils.misc.Names;
 import meteordevelopment.meteorclient.utils.player.FindItemResult;
 import meteordevelopment.meteorclient.utils.player.InvUtils;
 import meteordevelopment.orbit.EventHandler;
-import net.minecraft.client.gui.screen.recipebook.RecipeResultCollection;
-import net.minecraft.client.recipebook.ClientRecipeBook;
-import net.minecraft.component.DataComponentTypes;
-import net.minecraft.component.type.FireworksComponent;
-import net.minecraft.item.Item;
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.Items;
-import net.minecraft.item.equipment.trim.ArmorTrim;
-import net.minecraft.recipe.NetworkRecipeId;
-import net.minecraft.recipe.RecipeDisplayEntry;
-import net.minecraft.recipe.display.RecipeDisplay;
-import net.minecraft.recipe.display.SlotDisplayContexts;
-import net.minecraft.screen.CraftingScreenHandler;
-import net.minecraft.screen.SmithingScreenHandler;
-import net.minecraft.screen.slot.Slot;
-import net.minecraft.screen.slot.SlotActionType;
+import net.minecraft.client.ClientRecipeBook;
+import net.minecraft.client.gui.screens.recipebook.RecipeCollection;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.ContainerInput;
+import net.minecraft.world.inventory.CraftingMenu;
+import net.minecraft.world.inventory.Slot;
+import net.minecraft.world.inventory.SmithingMenu;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.component.Fireworks;
+import net.minecraft.world.item.crafting.display.RecipeDisplay;
+import net.minecraft.world.item.crafting.display.RecipeDisplayEntry;
+import net.minecraft.world.item.crafting.display.RecipeDisplayId;
+import net.minecraft.world.item.crafting.display.SlotDisplayContext;
+import net.minecraft.world.item.equipment.trim.ArmorTrim;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -65,12 +66,12 @@ public class AutoCrafting extends BaseModule {
     private void onTick(TickEvent.Pre event) {
         if (this.checkAndDecrement()) {
             if (this.doing) {
-                if (this.mc.player.currentScreenHandler instanceof CraftingScreenHandler craftingScreenHandler) {
+                if (this.mc.player.containerMenu instanceof CraftingMenu craftingScreenHandler) {
                     if (this.craftingItems.get().isEmpty()) {
                         return;
                     }
                     this.doCrafting(craftingScreenHandler);
-                } else if (this.mc.player.currentScreenHandler instanceof SmithingScreenHandler smithingScreenHandler) {
+                } else if (this.mc.player.containerMenu instanceof SmithingMenu smithingScreenHandler) {
                     if (this.smithingItem1 == null && this.smithingItem2 == null && this.smithingItem3 == null) {
                         this.finish();
                         return;
@@ -83,18 +84,18 @@ public class AutoCrafting extends BaseModule {
         }
     }
 
-    private void doCrafting(CraftingScreenHandler craftingScreenHandler) {
+    private void doCrafting(CraftingMenu craftingScreenHandler) {
         if (this.needItem == Items.FIREWORK_ROCKET) {
             this.doFireworkCrafting(craftingScreenHandler);
         } else if (HeItemUtils.isShulkerBox(this.needItem)) {
             this.margeKit(craftingScreenHandler);
         } else {
-            Map<Item, NetworkRecipeId> recipeIdMap = this.getRecipeIdMap();
+            Map<Item, RecipeDisplayId> recipeIdMap = this.getRecipeIdMap();
             if (recipeIdMap.containsKey(this.needItem)) {
-                NetworkRecipeId networkRecipeId = recipeIdMap.get(this.needItem);
-                this.mc.interactionManager.clickRecipe(craftingScreenHandler.syncId, networkRecipeId, true);
-                SlotActionType actionType = this.isDrop ? SlotActionType.THROW : SlotActionType.QUICK_MOVE;
-                this.mc.interactionManager.clickSlot(craftingScreenHandler.syncId, 0, 1, actionType, this.mc.player);
+                RecipeDisplayId networkRecipeId = recipeIdMap.get(this.needItem);
+                this.mc.gameMode.handlePlaceRecipe(craftingScreenHandler.containerId, networkRecipeId, true);
+                ContainerInput actionType = this.isDrop ? ContainerInput.THROW : ContainerInput.QUICK_MOVE;
+                this.mc.gameMode.handleContainerInput(craftingScreenHandler.containerId, 0, 1, actionType, this.mc.player);
                 this.setDelay();
             } else {
                 this.finish();
@@ -102,10 +103,10 @@ public class AutoCrafting extends BaseModule {
         }
     }
 
-    private void doSmithing(SmithingScreenHandler smithingScreenHandler) {
-        ItemStack outputStack = smithingScreenHandler.getSlot(3).getStack();
+    private void doSmithing(SmithingMenu smithingScreenHandler) {
+        ItemStack outputStack = smithingScreenHandler.getSlot(3).getItem();
         if (!outputStack.isEmpty()) {
-            ArmorTrim armorTrim = outputStack.get(DataComponentTypes.TRIM);
+            ArmorTrim armorTrim = outputStack.get(DataComponents.TRIM);
             if (armorTrim != null) {
                 this.smithingTrim = armorTrim;
             }
@@ -114,20 +115,20 @@ public class AutoCrafting extends BaseModule {
             } else {
                 InvUtils.shiftClick().slotId(3);
             }
-        } else if (smithingScreenHandler.getSlot(0).getStack().isEmpty() && this.smithingItem1 != null && this.smithingItem1 != Items.AIR) {
+        } else if (smithingScreenHandler.getSlot(0).getItem().isEmpty() && this.smithingItem1 != null && this.smithingItem1 != Items.AIR) {
             ItemStack stack = this.findPlayerStack(s -> s.getItem() == this.smithingItem1);
             if (stack.isEmpty()) {
                 this.finish();
                 return;
             }
             InvUtils.shiftClick().slot(this.getCurPlayerSlot());
-        } else if (smithingScreenHandler.getSlot(1).getStack().isEmpty() && this.smithingItem2 != null && this.smithingItem2 != Items.AIR) {
+        } else if (smithingScreenHandler.getSlot(1).getItem().isEmpty() && this.smithingItem2 != null && this.smithingItem2 != Items.AIR) {
             ItemStack stack = this.findPlayerStack(s -> {
                 if (s.getItem() != this.smithingItem2) {
                     return false;
                 }
                 if (this.smithingTrim != null) {
-                    ArmorTrim armorTrim = s.get(DataComponentTypes.TRIM);
+                    ArmorTrim armorTrim = s.get(DataComponents.TRIM);
                     return !this.smithingTrim.equals(armorTrim);
                 }
                 return true;
@@ -137,7 +138,7 @@ public class AutoCrafting extends BaseModule {
                 return;
             }
             InvUtils.shiftClick().slot(this.getCurPlayerSlot());
-        } else if (smithingScreenHandler.getSlot(2).getStack().isEmpty() && this.smithingItem3 != null && this.smithingItem3 != Items.AIR) {
+        } else if (smithingScreenHandler.getSlot(2).getItem().isEmpty() && this.smithingItem3 != null && this.smithingItem3 != Items.AIR) {
             ItemStack stack = this.findPlayerStack(s -> s.getItem() == this.smithingItem3);
             if (stack.isEmpty()) {
                 this.finish();
@@ -148,8 +149,8 @@ public class AutoCrafting extends BaseModule {
         this.setDelay();
     }
 
-    private void margeKit(CraftingScreenHandler craftingScreenHandler) {
-        ItemStack outputStack = craftingScreenHandler.getOutputSlot().getStack();
+    private void margeKit(CraftingMenu craftingScreenHandler) {
+        ItemStack outputStack = craftingScreenHandler.getResultSlot().getItem();
         if (outputStack.getItem() == this.needItem) {
             this.kitPlacedPending = false;
             if (this.isDrop) {
@@ -163,7 +164,7 @@ public class AutoCrafting extends BaseModule {
             boolean needKit = true;
             boolean needColor = true;
             for (int slotIndex = 1; slotIndex <= 9; slotIndex++) {
-                Item slotItem = craftingScreenHandler.getSlot(slotIndex).getStack().getItem();
+                Item slotItem = craftingScreenHandler.getSlot(slotIndex).getItem().getItem();
                 if (HeItemUtils.isShulkerBox(slotItem)) {
                     needKit = false;
                 }
@@ -207,12 +208,12 @@ public class AutoCrafting extends BaseModule {
         if (stack.getItem() != Items.FIREWORK_ROCKET) {
             return -1;
         }
-        FireworksComponent component = stack.get(DataComponentTypes.FIREWORKS);
+        Fireworks component = stack.get(DataComponents.FIREWORKS);
         return component == null ? -1 : component.flightDuration();
     }
 
-    private void doFireworkCrafting(CraftingScreenHandler craftingScreenHandler) {
-        ItemStack outputStack = craftingScreenHandler.getOutputSlot().getStack();
+    private void doFireworkCrafting(CraftingMenu craftingScreenHandler) {
+        ItemStack outputStack = craftingScreenHandler.getResultSlot().getItem();
         if (outputStack.getItem() == Items.FIREWORK_ROCKET) {
             int flightDuration = this.getFireworkFlightDuration(outputStack);
             if (flightDuration == this.needGunpowderCount) {
@@ -228,7 +229,7 @@ public class AutoCrafting extends BaseModule {
         int paperCount = 0;
         int gunpowderCount = 0;
         for (int slotIndex = 1; slotIndex <= 9; slotIndex++) {
-            ItemStack stack = craftingScreenHandler.getSlot(slotIndex).getStack();
+            ItemStack stack = craftingScreenHandler.getSlot(slotIndex).getItem();
             if (stack.getItem() == Items.PAPER) {
                 paperCount++;
             } else if (stack.getItem() == Items.GUNPOWDER) {
@@ -249,7 +250,7 @@ public class AutoCrafting extends BaseModule {
             }
         } else if (gunpowderCount > this.needGunpowderCount) {
             for (int slotIndex = 1; slotIndex <= 9; slotIndex++) {
-                if (craftingScreenHandler.getSlot(slotIndex).getStack().getItem() == Items.GUNPOWDER) {
+                if (craftingScreenHandler.getSlot(slotIndex).getItem().getItem() == Items.GUNPOWDER) {
                     InvUtils.shiftClick().slotId(slotIndex);
                     this.setDelay();
                     return;
@@ -270,7 +271,7 @@ public class AutoCrafting extends BaseModule {
 
     private void keydown(boolean isDrop) {
         if (this.isReady()) {
-            if (this.mc.player.currentScreenHandler instanceof CraftingScreenHandler craftingScreenHandler) {
+            if (this.mc.player.containerMenu instanceof CraftingMenu craftingScreenHandler) {
                 if (!isDrop) {
                     FindItemResult findResult = InvUtils.find(ItemStack::isEmpty, 0, 35);
                     if (!findResult.found()) {
@@ -279,8 +280,8 @@ public class AutoCrafting extends BaseModule {
                     }
                 }
                 Item targetItem = Items.AIR;
-                Slot outputSlot = craftingScreenHandler.getOutputSlot();
-                ItemStack outputStack = outputSlot.getStack();
+                Slot outputSlot = craftingScreenHandler.getResultSlot();
+                ItemStack outputStack = outputSlot.getItem();
                 if (!outputStack.isEmpty()) {
                     if (!this.craftingItems.get().contains(outputStack.getItem())) {
                         this.craftingItems.get().add(outputStack.getItem());
@@ -288,8 +289,8 @@ public class AutoCrafting extends BaseModule {
                     targetItem = outputStack.getItem();
                 }
                 if (targetItem == Items.AIR) {
-                    Map<Item, NetworkRecipeId> recipeIdMap = this.getRecipeIdMap();
-                    for (Map.Entry<Item, NetworkRecipeId> entry : recipeIdMap.entrySet()) {
+                    Map<Item, RecipeDisplayId> recipeIdMap = this.getRecipeIdMap();
+                    for (Map.Entry<Item, RecipeDisplayId> entry : recipeIdMap.entrySet()) {
                         Item item = entry.getKey();
                         if (this.craftingItems.get().contains(item)) {
                             targetItem = item;
@@ -310,7 +311,7 @@ public class AutoCrafting extends BaseModule {
                 this.isDrop = isDrop;
                 this.kitPlacedPending = false;
                 this.info("合成物品: " + Names.get(targetItem));
-            } else if (this.mc.player.currentScreenHandler instanceof SmithingScreenHandler smithingScreenHandler) {
+            } else if (this.mc.player.containerMenu instanceof SmithingMenu smithingScreenHandler) {
                 if (!isDrop) {
                     FindItemResult findResult = InvUtils.find(ItemStack::isEmpty, 0, 35);
                     if (!findResult.found()) {
@@ -318,15 +319,15 @@ public class AutoCrafting extends BaseModule {
                         return;
                     }
                 }
-                ItemStack baseStack = smithingScreenHandler.getSlot(0).getStack();
-                ItemStack additionStack = smithingScreenHandler.getSlot(1).getStack();
-                ItemStack templateStack = smithingScreenHandler.getSlot(2).getStack();
-                ItemStack outputStack = smithingScreenHandler.getSlot(3).getStack();
+                ItemStack baseStack = smithingScreenHandler.getSlot(0).getItem();
+                ItemStack additionStack = smithingScreenHandler.getSlot(1).getItem();
+                ItemStack templateStack = smithingScreenHandler.getSlot(2).getItem();
+                ItemStack outputStack = smithingScreenHandler.getSlot(3).getItem();
                 if (outputStack.isEmpty() && (baseStack.isEmpty() || additionStack.isEmpty() || templateStack.isEmpty())) {
                     return;
                 }
                 if (!outputStack.isEmpty()) {
-                    this.smithingTrim = outputStack.get(DataComponentTypes.TRIM);
+                    this.smithingTrim = outputStack.get(DataComponents.TRIM);
                 }
                 this.smithingItem1 = baseStack.isEmpty() ? null : baseStack.getItem();
                 this.smithingItem2 = additionStack.isEmpty() ? null : additionStack.getItem();
@@ -358,13 +359,13 @@ public class AutoCrafting extends BaseModule {
         this.closeCurScreenIfNeed();
     }
 
-    private Map<Item, NetworkRecipeId> getRecipeIdMap() {
-        HashMap<Item, NetworkRecipeId> recipeIdMap = new HashMap<>();
+    private Map<Item, RecipeDisplayId> getRecipeIdMap() {
+        HashMap<Item, RecipeDisplayId> recipeIdMap = new HashMap<>();
         ClientRecipeBook recipeBook = this.mc.player.getRecipeBook();
-        for (RecipeResultCollection recipeResultCollection : recipeBook.getOrderedResults()) {
-            for (RecipeDisplayEntry recipe : recipeResultCollection.filter(RecipeResultCollection.RecipeFilterMode.CRAFTABLE)) {
+        for (RecipeCollection recipeResultCollection : recipeBook.getCollections()) {
+            for (RecipeDisplayEntry recipe : recipeResultCollection.getSelectedRecipes(RecipeCollection.CraftableStatus.CRAFTABLE)) {
                 RecipeDisplay recipeDisplay = recipe.display();
-                for (ItemStack resultStack : recipeDisplay.result().getStacks(SlotDisplayContexts.createParameters(this.mc.world))) {
+                for (ItemStack resultStack : recipeDisplay.result().resolveForStacks(SlotDisplayContext.fromLevel(this.mc.level))) {
                     Item item = resultStack.getItem();
                     if (this.craftingItems.get().contains(item)) {
                         recipeIdMap.put(item, recipe.id());

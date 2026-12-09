@@ -12,7 +12,7 @@ import meteordevelopment.meteorclient.systems.modules.Modules;
 import meteordevelopment.meteorclient.systems.modules.combat.KillAura;
 import meteordevelopment.meteorclient.systems.modules.render.FreeLook;
 import meteordevelopment.meteorclient.utils.player.ChatUtils;
-import net.minecraft.client.network.ServerInfo;
+import net.minecraft.client.multiplayer.ServerData;
 
 public class LotusUtils {
     private static String serverId = "none";
@@ -23,8 +23,8 @@ public class LotusUtils {
     }
 
     public static String getWorldId() {
-        if (MeteorClient.mc.world != null) {
-            worldId = MeteorClient.mc.world.getRegistryKey().getValue().toString();
+        if (MeteorClient.mc.level != null) {
+            worldId = MeteorClient.mc.level.dimension().identifier().toString();
         }
         return worldId;
     }
@@ -34,16 +34,16 @@ public class LotusUtils {
     }
 
     public static void setServerId(boolean useAddress) {
-        ServerInfo serverInfo = MeteorClient.mc.getCurrentServerEntry();
+        ServerData serverInfo = MeteorClient.mc.getCurrentServer();
         if (serverInfo != null) {
             if (useAddress) {
                 String invalidChars = "[\\\\/:*?\"<>|]";
-                serverId = serverInfo.address.replaceAll(invalidChars, "_");
+                serverId = serverInfo.ip.replaceAll(invalidChars, "_");
             } else {
                 serverId = serverInfo.name;
             }
-        } else if (MeteorClient.mc.getServer() != null) {
-            serverId = MeteorClient.mc.getServer().getSaveProperties().getLevelName();
+        } else if (MeteorClient.mc.getSingleplayerServer() != null) {
+            serverId = MeteorClient.mc.getSingleplayerServer().getWorldData().getLevelName();
         } else {
             serverId = "other";
         }

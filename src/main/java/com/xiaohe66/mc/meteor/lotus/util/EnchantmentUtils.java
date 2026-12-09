@@ -14,35 +14,35 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.component.DataComponentTypes;
-import net.minecraft.component.type.ItemEnchantmentsComponent;
-import net.minecraft.enchantment.Enchantment;
-import net.minecraft.enchantment.EnchantmentHelper;
-import net.minecraft.item.ItemStack;
-import net.minecraft.registry.RegistryKey;
-import net.minecraft.registry.RegistryKeys;
-import net.minecraft.registry.entry.RegistryEntry;
+import net.minecraft.client.Minecraft;
+import net.minecraft.core.Holder;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.enchantment.Enchantment;
+import net.minecraft.world.item.enchantment.EnchantmentHelper;
+import net.minecraft.world.item.enchantment.ItemEnchantments;
 
 public class EnchantmentUtils {
-    public static final MinecraftClient mc = MinecraftClient.getInstance();
+    public static final Minecraft mc = Minecraft.getInstance();
 
     private EnchantmentUtils() {}
 
-    public static Set<RegistryKey<Enchantment>> getEnchantment(ItemStack itemStack) {
+    public static Set<ResourceKey<Enchantment>> getEnchantment(ItemStack itemStack) {
         return getEnchantment(itemStack, false);
     }
 
-    public static Set<RegistryKey<Enchantment>> getEnchantment(ItemStack itemStack, boolean isMaxLevel) {
-        ItemEnchantmentsComponent enchantments = EnchantmentHelper.getEnchantments(itemStack);
+    public static Set<ResourceKey<Enchantment>> getEnchantment(ItemStack itemStack, boolean isMaxLevel) {
+        ItemEnchantments enchantments = EnchantmentHelper.getEnchantmentsForCrafting(itemStack);
         if (enchantments.isEmpty()) {
             return Collections.emptySet();
         }
 
-        Set<RegistryKey<Enchantment>> result = new HashSet<>(enchantments.getSize());
-        for (Object2IntMap.Entry<RegistryEntry<Enchantment>> entry : enchantments.getEnchantmentEntries()) {
-            RegistryEntry<Enchantment> registryEntry = entry.getKey();
-            Optional<RegistryKey<Enchantment>> enchantmentKey = registryEntry.getKey();
+        Set<ResourceKey<Enchantment>> result = new HashSet<>(enchantments.size());
+        for (Object2IntMap.Entry<Holder<Enchantment>> entry : enchantments.entrySet()) {
+            Holder<Enchantment> registryEntry = entry.getKey();
+            Optional<ResourceKey<Enchantment>> enchantmentKey = registryEntry.unwrapKey();
 
             if (enchantmentKey.isPresent() && (!isMaxLevel || entry.getIntValue() >= registryEntry.value().getMaxLevel())) {
                 result.add(enchantmentKey.get());
@@ -52,15 +52,15 @@ public class EnchantmentUtils {
         return result;
     }
 
-    public static RegistryKey<Enchantment> getEnchantmentOne(ItemStack itemStack) {
-        ItemEnchantmentsComponent enchantments = EnchantmentHelper.getEnchantments(itemStack);
+    public static ResourceKey<Enchantment> getEnchantmentOne(ItemStack itemStack) {
+        ItemEnchantments enchantments = EnchantmentHelper.getEnchantmentsForCrafting(itemStack);
 
-        for (Object2IntMap.Entry<RegistryEntry<Enchantment>> entry : enchantments.getEnchantmentEntries()) {
-            RegistryEntry<Enchantment> registryEntry = entry.getKey();
-            Optional<RegistryKey<Enchantment>> enchantmentKey = registryEntry.getKey();
+        for (Object2IntMap.Entry<Holder<Enchantment>> entry : enchantments.entrySet()) {
+            Holder<Enchantment> registryEntry = entry.getKey();
+            Optional<ResourceKey<Enchantment>> enchantmentKey = registryEntry.unwrapKey();
 
             if (enchantmentKey.isPresent()) {
-                RegistryKey<Enchantment> enchantmentRegistryKey = enchantmentKey.get();
+                ResourceKey<Enchantment> enchantmentRegistryKey = enchantmentKey.get();
                 Enchantment enchantment = registryEntry.value();
 
                 if (entry.getIntValue() == enchantment.getMaxLevel()) {
@@ -72,13 +72,13 @@ public class EnchantmentUtils {
         return null;
     }
 
-    public static boolean existAll(List<RegistryKey<Enchantment>> needEnchantmentList, ItemStack itemStack) {
-        Set<RegistryKey<Enchantment>> existSet = getEnchantment(itemStack);
+    public static boolean existAll(List<ResourceKey<Enchantment>> needEnchantmentList, ItemStack itemStack) {
+        Set<ResourceKey<Enchantment>> existSet = getEnchantment(itemStack);
         return existAll(needEnchantmentList, existSet);
     }
 
-    public static boolean existAll(List<RegistryKey<Enchantment>> needEnchantmentList, Set<RegistryKey<Enchantment>> checkSet) {
-        for (RegistryKey<Enchantment> registryKey : needEnchantmentList) {
+    public static boolean existAll(List<ResourceKey<Enchantment>> needEnchantmentList, Set<ResourceKey<Enchantment>> checkSet) {
+        for (ResourceKey<Enchantment> registryKey : needEnchantmentList) {
             if (!checkSet.contains(registryKey)) {
                 return false;
             }
@@ -87,7 +87,7 @@ public class EnchantmentUtils {
         return true;
     }
 
-    public static EnchantmentMargeNode bestStepSimple(ItemStack equipItemStack, Set<RegistryKey<Enchantment>> missEnchantmentSet) {
+    public static EnchantmentMargeNode bestStepSimple(ItemStack equipItemStack, Set<ResourceKey<Enchantment>> missEnchantmentSet) {
         EnchantmentNode node = bestStep(equipItemStack, missEnchantmentSet);
 
         while (node instanceof EnchantmentMargeNode margeNode) {
@@ -101,7 +101,7 @@ public class EnchantmentUtils {
         throw new IllegalStateException("不应该运行到这里");
     }
 
-    public static EnchantmentNode bestStep(ItemStack equipItemStack, Set<RegistryKey<Enchantment>> missEnchantmentSet) {
+    public static EnchantmentNode bestStep(ItemStack equipItemStack, Set<ResourceKey<Enchantment>> missEnchantmentSet) {
         EnchantmentEquipNode equipNode = new EnchantmentEquipNode(equipItemStack);
         Set<EnchantmentNode> bookNodeSet = missEnchantmentSet.stream().map(EnchantmentBookNode::new).collect(Collectors.toSet());
         return bestStep(equipNode, bookNodeSet);
@@ -197,34 +197,34 @@ public class EnchantmentUtils {
     }
 
     public static int getRepairCost(ItemStack itemStack) {
-        return itemStack.getOrDefault(DataComponentTypes.REPAIR_COST, 0);
+        return itemStack.getOrDefault(DataComponents.REPAIR_COST, 0);
     }
 
-    public static int getAnvilCost(RegistryKey<Enchantment> registryKey) {
+    public static int getAnvilCost(ResourceKey<Enchantment> registryKey) {
         return getEnchantmentInstance(registryKey).map(Enchantment::getAnvilCost).orElseThrow();
     }
 
-    public static int getMaxLevel(RegistryKey<Enchantment> registryKey) {
+    public static int getMaxLevel(ResourceKey<Enchantment> registryKey) {
         return getEnchantmentInstance(registryKey).map(Enchantment::getMaxLevel).orElseThrow();
     }
 
-    public static int getCost(RegistryKey<Enchantment> registryKey) {
+    public static int getCost(ResourceKey<Enchantment> registryKey) {
         Enchantment enchantment = getEnchantmentInstance(registryKey).orElseThrow();
         return Math.max(1, enchantment.getAnvilCost() / 2) * enchantment.getMaxLevel();
     }
 
-    public static int getCost(Set<RegistryKey<Enchantment>> enchantments) {
+    public static int getCost(Set<ResourceKey<Enchantment>> enchantments) {
         int total = 0;
 
-        for (RegistryKey<Enchantment> enchantment : enchantments) {
+        for (ResourceKey<Enchantment> enchantment : enchantments) {
             total += getCost(enchantment);
         }
 
         return total;
     }
 
-    public static Optional<Enchantment> getEnchantmentInstance(RegistryKey<Enchantment> registryKey) {
-        return mc.world.getRegistryManager().getOptional(RegistryKeys.ENCHANTMENT).map(registry -> registry.get(registryKey));
+    public static Optional<Enchantment> getEnchantmentInstance(ResourceKey<Enchantment> registryKey) {
+        return mc.level.registryAccess().lookup(Registries.ENCHANTMENT).map(registry -> registry.getValue(registryKey));
     }
 
     public static int penaltyToWork(int penalty) {

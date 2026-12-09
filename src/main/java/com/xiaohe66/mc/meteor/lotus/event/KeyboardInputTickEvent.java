@@ -1,19 +1,19 @@
 package com.xiaohe66.mc.meteor.lotus.event;
 
-import net.minecraft.util.PlayerInput;
+import net.minecraft.world.entity.player.Input;
 
 public class KeyboardInputTickEvent extends Event {
-    private PlayerInput playerInput;
+    private Input playerInput;
 
     public KeyboardInputTickEvent() {
         super(Stage.Post);
     }
 
-    public PlayerInput getPlayerInput() {
+    public Input getPlayerInput() {
         return this.playerInput;
     }
 
-    public void setPlayerInput(PlayerInput playerInput) {
+    public void setPlayerInput(Input playerInput) {
         this.playerInput = playerInput;
     }
 }

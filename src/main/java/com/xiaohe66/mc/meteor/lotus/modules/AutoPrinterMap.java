@@ -48,31 +48,31 @@ import meteordevelopment.meteorclient.utils.player.Rotations;
 import meteordevelopment.meteorclient.utils.player.SlotUtils;
 import meteordevelopment.meteorclient.utils.render.color.Color;
 import meteordevelopment.meteorclient.utils.world.BlockUtils;
-import net.minecraft.block.AnvilBlock;
-import net.minecraft.block.Block;
-import net.minecraft.block.BlockState;
-import net.minecraft.block.Blocks;
-import net.minecraft.client.gui.screen.ingame.AnvilScreen;
-import net.minecraft.client.gui.screen.ingame.InventoryScreen;
-import net.minecraft.client.gui.widget.TextFieldWidget;
-import net.minecraft.entity.decoration.ItemFrameEntity;
-import net.minecraft.entity.player.PlayerInventory;
-import net.minecraft.item.FilledMapItem;
-import net.minecraft.item.Item;
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.Items;
-import net.minecraft.item.map.MapState;
-import net.minecraft.network.packet.c2s.play.RenameItemC2SPacket;
-import net.minecraft.screen.AnvilScreenHandler;
-import net.minecraft.screen.CartographyTableScreenHandler;
-import net.minecraft.screen.PlayerScreenHandler;
-import net.minecraft.screen.ScreenHandler;
-import net.minecraft.text.Text;
-import net.minecraft.util.Hand;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Box;
-import net.minecraft.util.math.Direction;
-import net.minecraft.util.math.Vec3d;
+import net.minecraft.client.gui.screens.inventory.AnvilScreen;
+import net.minecraft.client.gui.screens.inventory.InventoryScreen;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.game.ServerboundRenameItemPacket;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.decoration.ItemFrame;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.AnvilMenu;
+import net.minecraft.world.inventory.CartographyTableMenu;
+import net.minecraft.world.inventory.InventoryMenu;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.MapItem;
+import net.minecraft.world.level.block.AnvilBlock;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.saveddata.maps.MapItemSavedData;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 import org.apache.commons.io.FileUtils;
 import org.apache.commons.lang3.StringUtils;
 
@@ -242,7 +242,7 @@ public class AutoPrinterMap extends WalkModule {
             for (BlockPos pos : scanPosList) {
                 BlockState schematicState = this.schematicWorld.getBlockState(pos);
                 if (schematicState.isAir()) continue;
-                BlockState worldState = this.mc.world.getBlockState(pos);
+                BlockState worldState = this.mc.level.getBlockState(pos);
                 Item item = schematicState.getBlock().asItem();
                 if (item == worldState.getBlock().asItem()) continue;
                 if (!worldState.isAir() && worldState.getBlock() != Blocks.WATER) {
@@ -263,8 +263,8 @@ public class AutoPrinterMap extends WalkModule {
                 return;
             }
         }
-        Box playerBox = this.mc.player.getBoundingBox();
-        if (!playerBox.intersects(new Box(this.currentPrintPos))) {
+        AABB playerBox = this.mc.player.getBoundingBox();
+        if (!playerBox.intersects(new AABB(this.currentPrintPos))) {
             this.gotoTarget(this.currentPrintPos, 0, Steps.NEXT);
             return;
         }
@@ -279,7 +279,7 @@ public class AutoPrinterMap extends WalkModule {
                 this.countRowNeeds();
                 return;
             }
-            if (playerBox.intersects(new Box(pos))) continue;
+            if (playerBox.intersects(new AABB(pos))) continue;
             blocked = false;
             if (this.currentRow % 2 == 0) {
                 if (pos.getX() < this.currentPrintPos.getX() - 2) {
@@ -300,9 +300,9 @@ public class AutoPrinterMap extends WalkModule {
         int[] horizontalOffsets = this.currentRow % 2 == 0 ? new int[]{-1, -2, 1, 2} : new int[]{1, 1, -2};
         BlockPos movePos = null;
         for (int horizontalOffset : horizontalOffsets) {
-            BlockPos checkPos = this.currentPrintPos.add(horizontalOffset, 0, 0);
+            BlockPos checkPos = this.currentPrintPos.offset(horizontalOffset, 0, 0);
             BlockState checkSchematicState = this.schematicWorld.getBlockState(checkPos);
-            if (checkSchematicState.isAir() || HeItemUtils.isCarpet(this.mc.world.getBlockState(checkPos).getBlock().asItem())) {
+            if (checkSchematicState.isAir() || HeItemUtils.isCarpet(this.mc.level.getBlockState(checkPos).getBlock().asItem())) {
                 movePos = checkPos;
                 break;
             }
@@ -324,13 +324,13 @@ public class AutoPrinterMap extends WalkModule {
             this.setDelay(this.pauseTicks.get());
             return;
         }
-        MapState mapState = FilledMapItem.getMapState(filledMapStack, this.mc.world);
+        MapItemSavedData mapState = MapItem.getSavedData(filledMapStack, this.mc.level);
         if (!mapState.locked) {
             this.step = Steps.LOCK;
             return;
         }
         if (this.autoNaming.get()) {
-            Text customName = filledMapStack.getCustomName();
+            Component customName = filledMapStack.get(DataComponents.CUSTOM_NAME);
             if (customName == null || !this.mapName.equals(customName.getString())) {
                 this.step = Steps.USE;
                 return;
@@ -350,7 +350,7 @@ public class AutoPrinterMap extends WalkModule {
     }
 
     private void lockMap() {
-        if (this.mc.world.getBlockState(this.cartographyTablePos).getBlock() != Blocks.CARTOGRAPHY_TABLE) {
+        if (this.mc.level.getBlockState(this.cartographyTablePos).getBlock() != Blocks.CARTOGRAPHY_TABLE) {
             this.warning("制图台位置错误, 稍后重启");
             this.restartFrom(Steps.LOCK);
             return;
@@ -361,7 +361,7 @@ public class AutoPrinterMap extends WalkModule {
             this.gotoTarget(targetPos, 0, Steps.LOCK);
             return;
         }
-        if (this.mc.player.currentScreenHandler instanceof PlayerScreenHandler) {
+        if (this.mc.player.containerMenu instanceof InventoryMenu) {
             if (targetPos != this.cartographyTablePos) {
                 HeBlockUtils.open(this.cartographyTablePos, Direction.UP);
             } else {
@@ -370,23 +370,23 @@ public class AutoPrinterMap extends WalkModule {
             this.setDelay();
             return;
         }
-        ScreenHandler screenHandler = this.mc.player.currentScreenHandler;
-        if (screenHandler instanceof CartographyTableScreenHandler cartographyHandler) {
-            if (cartographyHandler.getSlot(0).getStack().isEmpty()) {
+        AbstractContainerMenu screenHandler = this.mc.player.containerMenu;
+        if (screenHandler instanceof CartographyTableMenu cartographyHandler) {
+            if (cartographyHandler.getSlot(0).getItem().isEmpty()) {
                 ItemStack filledMapStack = this.findPlayerStack(itemStack -> itemStack.getItem() == Items.FILLED_MAP);
                 if (filledMapStack.isEmpty()) {
                     this.warning("身上没有已绘制的地图, 重新绘制");
                     this.closeNext(Steps.SUPPLY);
                     return;
                 }
-                MapState mapState = FilledMapItem.getMapState(filledMapStack, this.mc.world);
+                MapItemSavedData mapState = MapItem.getSavedData(filledMapStack, this.mc.level);
                 if (mapState.locked) {
                     this.info("已锁定, 不需要锁定");
                     this.closeNext(Steps.USE);
                     return;
                 }
                 InvUtils.shiftClick().slot(this.getCurPlayerSlot());
-            } else if (cartographyHandler.getSlot(1).getStack().isEmpty()) {
+            } else if (cartographyHandler.getSlot(1).getItem().isEmpty()) {
                 ItemStack glassPaneStack = this.findPlayerStack(itemStack -> itemStack.getItem() == Items.GLASS_PANE);
                 if (glassPaneStack.isEmpty()) {
                     this.warning("身上没有玻璃板, 去补给");
@@ -394,7 +394,7 @@ public class AutoPrinterMap extends WalkModule {
                     return;
                 }
                 InvUtils.shiftClick().slot(this.getCurPlayerSlot());
-            } else if (!cartographyHandler.getSlot(2).getStack().isEmpty()) {
+            } else if (!cartographyHandler.getSlot(2).getItem().isEmpty()) {
                 this.info("锁定地图");
                 InvUtils.shiftClick().slotId(2);
                 this.closeNext(this.autoNaming.get() ? Steps.USE : Steps.PUT);
@@ -408,9 +408,9 @@ public class AutoPrinterMap extends WalkModule {
             this.putMap();
             return;
         }
-        ScreenHandler screenHandler = this.mc.player.currentScreenHandler;
-        if (screenHandler instanceof AnvilScreenHandler anvilHandler) {
-            if (anvilHandler.getSlot(0).getStack().isEmpty()) {
+        AbstractContainerMenu screenHandler = this.mc.player.containerMenu;
+        if (screenHandler instanceof AnvilMenu anvilHandler) {
+            if (anvilHandler.getSlot(0).getItem().isEmpty()) {
                 ItemStack mapStack = this.findPlayerStack(this::needsNaming);
                 if (mapStack.isEmpty()) {
                     this.closeNext(Steps.PUT);
@@ -418,8 +418,8 @@ public class AutoPrinterMap extends WalkModule {
                 }
                 InvUtils.shiftClick().slot(this.getCurPlayerSlot());
             } else {
-                ItemStack resultStack = anvilHandler.getSlot(2).getStack();
-                Text resultName = resultStack.getCustomName();
+                ItemStack resultStack = anvilHandler.getSlot(2).getItem();
+                Component resultName = resultStack.get(DataComponents.CUSTOM_NAME);
                 if (resultName != null && this.mapName.equals(resultName.getString())) {
                     this.info("命名完成: %s", this.mapName);
                     InvUtils.shiftClick().slotId(2);
@@ -427,11 +427,12 @@ public class AutoPrinterMap extends WalkModule {
                     return;
                 }
                 this.info("命名地图: %s", this.mapName);
-                anvilHandler.setNewItemName(this.mapName);
-                TextFieldWidget nameField = ((AnvilScreen)this.mc.currentScreen).nameField;
-                nameField.setText(this.mapName);
-                nameField.setCursorToEnd(false);
-                this.mc.player.networkHandler.sendPacket(new RenameItemC2SPacket(this.mapName));
+                anvilHandler.setItemName(this.mapName);
+                if (this.mc.screen instanceof AnvilScreen anvilScreen) {
+                    anvilScreen.name.setValue(this.mapName);
+                    anvilScreen.name.setCursorPosition(this.mapName.length());
+                }
+                this.mc.getConnection().send(new ServerboundRenameItemPacket(this.mapName));
             }
             this.setDelay();
         } else if (this.mc.player.experienceLevel < 1) {
@@ -441,7 +442,7 @@ public class AutoPrinterMap extends WalkModule {
                 this.step = Steps.SUPPLY;
             } else {
                 HeInvUtils.swapTo(this.getCurPlayerSlot());
-                Rotations.rotate(this.mc.player.getYaw(), 90.0, () -> this.mc.interactionManager.interactItem(this.mc.player, Hand.MAIN_HAND));
+                Rotations.rotate(this.mc.player.getYRot(), 90.0, () -> this.mc.gameMode.useItem(this.mc.player, InteractionHand.MAIN_HAND));
                 this.setDelay(20);
             }
         } else {
@@ -449,7 +450,7 @@ public class AutoPrinterMap extends WalkModule {
             if (this.isTooFar(targetPos, 1.0)) {
                 this.info("前往铁砧");
                 this.gotoTarget(targetPos, 0, Steps.USE);
-            } else if (!(this.mc.world.getBlockState(this.anvilPos).getBlock() instanceof AnvilBlock)) {
+            } else if (!(this.mc.level.getBlockState(this.anvilPos).getBlock() instanceof AnvilBlock)) {
                 ItemStack anvilStack = this.findPlayerStack(itemStack -> itemStack.getItem() == Items.ANVIL);
                 if (anvilStack.isEmpty()) {
                     this.info("铁砧损坏且背包没有铁砧, 前往补给");
@@ -460,7 +461,7 @@ public class AutoPrinterMap extends WalkModule {
                     HeBlockUtils.clickAdjacentBlock(this.anvilPos);
                     this.setDelay();
                 }
-            } else if (this.mc.player.currentScreenHandler instanceof PlayerScreenHandler) {
+            } else if (this.mc.player.containerMenu instanceof InventoryMenu) {
                 if (targetPos != this.anvilPos) {
                     HeBlockUtils.open(this.anvilPos, Direction.UP);
                 } else {
@@ -475,7 +476,7 @@ public class AutoPrinterMap extends WalkModule {
         if (stack.getItem() != Items.FILLED_MAP) {
             return false;
         }
-        Text customName = stack.getCustomName();
+        Component customName = stack.get(DataComponents.CUSTOM_NAME);
         return customName == null || !this.mapName.equals(customName.getString());
     }
 
@@ -486,7 +487,7 @@ public class AutoPrinterMap extends WalkModule {
             this.step = Steps.LOCK;
             return;
         }
-        if (!(this.mc.player.currentScreenHandler instanceof PlayerScreenHandler)) {
+        if (!(this.mc.player.containerMenu instanceof InventoryMenu)) {
             this.closeNext(Steps.DRAW);
             return;
         }
@@ -507,18 +508,18 @@ public class AutoPrinterMap extends WalkModule {
             return;
         }
         this.warning("绘制地图, 并等待加载...");
-        this.mc.interactionManager.interactItem(this.mc.player, Hand.MAIN_HAND);
+        this.mc.gameMode.useItem(this.mc.player, InteractionHand.MAIN_HAND);
         this.setDelay(this.pauseTicks.get());
     }
 
     private void supply() {
-        PlayerInventory inventory = this.mc.player.getInventory();
+        Inventory inventory = this.mc.player.getInventory();
         boolean hasEmptyMaps = false;
         boolean hasGlassPanes = false;
         boolean hasAnvils = false;
         boolean hasXpBottles = false;
         for (int slotIndex = 0; slotIndex < 36; slotIndex++) {
-            Item item = inventory.getStack(slotIndex).getItem();
+            Item item = inventory.getItem(slotIndex).getItem();
             if (item == Items.GLASS_PANE) {
                 hasGlassPanes = true;
             } else if (item == Items.MAP) {
@@ -529,7 +530,7 @@ public class AutoPrinterMap extends WalkModule {
                 hasXpBottles = true;
             }
         }
-        boolean needAnvil = !hasAnvils && !(this.mc.world.getBlockState(this.anvilPos).getBlock() instanceof AnvilBlock);
+        boolean needAnvil = !hasAnvils && !(this.mc.level.getBlockState(this.anvilPos).getBlock() instanceof AnvilBlock);
         boolean needXp = !hasXpBottles && this.mc.player.experienceLevel < 1;
         if (hasEmptyMaps && hasGlassPanes && !needAnvil && !needXp) {
             this.closeNext(Steps.DRAW);
@@ -604,7 +605,7 @@ public class AutoPrinterMap extends WalkModule {
                 this.currentBreakPos = this.breakQueue.removeFirst();
             }
             BlockState schematicState = this.schematicWorld.getBlockState(this.currentBreakPos);
-            BlockState worldState = this.mc.world.getBlockState(this.currentBreakPos);
+            BlockState worldState = this.mc.level.getBlockState(this.currentBreakPos);
             Item item = schematicState.getBlock().asItem();
             if (item != worldState.getBlock().asItem() && !worldState.isAir()) {
                 if (this.isEyeTooFar(this.currentBreakPos, 4.1)) {
@@ -628,14 +629,14 @@ public class AutoPrinterMap extends WalkModule {
             }
             List<BlockPos> rowPosList = this.printRows.get(this.currentRow);
             int index = Math.clamp(this.rowIndex, 0, rowPosList.size() - 1);
-            Vec3d targetCenter = rowPosList.get(index).toCenterPos();
-            Vec3d playerPos = this.mc.player.getEntityPos();
+            Vec3 targetCenter = rowPosList.get(index).getCenter();
+            Vec3 playerPos = this.mc.player.position();
             double nearestDistance = Double.MAX_VALUE;
             BlockPos nearestChestPos = null;
             Item nearestItem = null;
             for (Item item : this.restockList.keySet()) {
                 for (BlockPos chestPos : this.itemChestPosMap.get(item)) {
-                    Vec3d chestCenter = chestPos.toCenterPos();
+                    Vec3 chestCenter = chestPos.getCenter();
                     double rowDistance = targetCenter.distanceTo(chestCenter);
                     double playerDistance = playerPos.distanceTo(chestCenter);
                     double minDistance = Math.min(rowDistance, playerDistance);
@@ -747,10 +748,10 @@ public class AutoPrinterMap extends WalkModule {
             rowStartX = Math.clamp(rowStartX, 0, rowEndX - 2);
             for (int x = rowStartX; x <= rowEndX; x++) {
                 for (int z = 0; z < 128; z++) {
-                    BlockPos pos = this.mapOrigin.add(z, 0, x);
+                    BlockPos pos = this.mapOrigin.offset(z, 0, x);
                     BlockState schematicState = this.schematicWorld.getBlockState(pos);
                     if (schematicState.isAir()) continue;
-                    BlockState worldState = this.mc.world.getBlockState(pos);
+                    BlockState worldState = this.mc.level.getBlockState(pos);
                     Item item = schematicState.getBlock().asItem();
                     if (item == worldState.getBlock().asItem()) continue;
                     if (worldState.getBlock() == Blocks.VOID_AIR) {
@@ -782,10 +783,10 @@ public class AutoPrinterMap extends WalkModule {
     }
 
     private Map<Item, Integer> countInventoryCarpets() {
-        PlayerInventory inventory = this.mc.player.getInventory();
+        Inventory inventory = this.mc.player.getInventory();
         Map<Item, Integer> carpetCountMap = new HashMap<>();
         for (int slotIndex = 0; slotIndex < 36; slotIndex++) {
-            ItemStack stack = inventory.getStack(slotIndex);
+            ItemStack stack = inventory.getItem(slotIndex);
             Item item = stack.getItem();
             if (HeItemUtils.isCarpet(item)) {
                 carpetCountMap.merge(item, stack.getCount(), Integer::sum);
@@ -849,28 +850,28 @@ public class AutoPrinterMap extends WalkModule {
             return;
         }
         this.initSetting.set(false);
-        if (this.mc.player == null || this.mc.world == null) {
+        if (this.mc.player == null || this.mc.level == null) {
             this.breakStep("玩家或世界未加载");
             return;
         }
         this.resetState();
-        BlockPos playerPos = this.mc.player.getBlockPos();
+        BlockPos playerPos = this.mc.player.blockPosition();
         int regionMinX = Math.floorDiv(playerPos.getX() + 64, 128) * 128 - 64;
         int regionMinZ = Math.floorDiv(playerPos.getZ() + 64, 128) * 128 - 64;
         this.mapOrigin = new BlockPos(regionMinX, playerPos.getY(), regionMinZ);
         int searchRange = 128;
-        Box bounds = new Box(
+        AABB bounds = new AABB(
             playerPos.getX() - searchRange, playerPos.getY() - 2, playerPos.getZ() - searchRange,
             playerPos.getX() + searchRange, playerPos.getY() + 4, playerPos.getZ() + searchRange);
-        List<ItemFrameEntity> itemFrames = this.mc.world.getEntitiesByClass(ItemFrameEntity.class, bounds, itemFrame -> !itemFrame.getHeldItemStack().isEmpty());
+        List<ItemFrame> itemFrames = this.mc.level.getEntitiesOfClass(ItemFrame.class, bounds, itemFrame -> !itemFrame.getItem().isEmpty());
         this.itemChestPosMap.clear();
-        for (ItemFrameEntity itemFrame : itemFrames) {
-            BlockPos attachedPos = itemFrame.getAttachedBlockPos();
+        for (ItemFrame itemFrame : itemFrames) {
+            BlockPos attachedPos = itemFrame.getPos();
             if (attachedPos == null) continue;
-            BlockPos chestPos = attachedPos.offset(itemFrame.getFacing().getOpposite());
-            Block block = this.mc.world.getBlockState(chestPos).getBlock();
+            BlockPos chestPos = attachedPos.relative(itemFrame.getDirection().getOpposite());
+            Block block = this.mc.level.getBlockState(chestPos).getBlock();
             if (block != Blocks.CHEST && block != Blocks.TRAPPED_CHEST) continue;
-            Item item = itemFrame.getHeldItemStack().getItem();
+            Item item = itemFrame.getItem().getItem();
             if (item == Items.REDSTONE) {
                 this.supplyChestPos = chestPos;
             } else if (item == Items.REDSTONE_BLOCK) {
@@ -887,7 +888,7 @@ public class AutoPrinterMap extends WalkModule {
             this.breakStep("未识别到<输出>容器");
             return;
         }
-        this.mapCenter = this.mapOrigin.add(64, 0, 64);
+        this.mapCenter = this.mapOrigin.offset(64, 0, 64);
         this.cartographyTablePos = this.findBlock(block -> block == Blocks.CARTOGRAPHY_TABLE);
         if (this.cartographyTablePos == null) {
             this.breakStep("未识别到<制图台>");
@@ -917,36 +918,36 @@ public class AutoPrinterMap extends WalkModule {
         while (true) {
             List<BlockPos> row = new ArrayList<>();
             for (byte x = startX; x <= endX; x += step) {
-                row.add(this.mapOrigin.add(x, 0, z));
+                row.add(this.mapOrigin.offset(x, 0, z));
             }
-            row.add(this.mapOrigin.add(127, 0, z));
+            row.add(this.mapOrigin.offset(127, 0, z));
             this.printRows.add(row);
             z += rowStride;
             if (z >= 128) {
                 if (z < 130) {
                     List<BlockPos> edgeRow = new ArrayList<>();
                     for (byte x = endX; x >= 0; x -= step) {
-                        edgeRow.add(this.mapOrigin.add(x, 0, endX));
+                        edgeRow.add(this.mapOrigin.offset(x, 0, endX));
                     }
-                    edgeRow.add(this.mapOrigin.add(0, 0, z));
+                    edgeRow.add(this.mapOrigin.offset(0, 0, z));
                     this.printRows.add(edgeRow);
                 }
                 break;
             }
             List<BlockPos> returnRow = new ArrayList<>();
             for (byte x = endX; x >= 0; x -= step) {
-                returnRow.add(this.mapOrigin.add(x, 0, z));
+                returnRow.add(this.mapOrigin.offset(x, 0, z));
             }
-            returnRow.add(this.mapOrigin.add(0, 0, z));
+            returnRow.add(this.mapOrigin.offset(0, 0, z));
             this.printRows.add(returnRow);
             z += rowStride;
             if (z >= 128) {
                 if (z < 130) {
                     List<BlockPos> edgeRow = new ArrayList<>();
                     for (byte x = startX; x < 128; x += step) {
-                        edgeRow.add(this.mapOrigin.add(x, 0, endX));
+                        edgeRow.add(this.mapOrigin.offset(x, 0, endX));
                     }
-                    edgeRow.add(this.mapOrigin.add(127, 0, z));
+                    edgeRow.add(this.mapOrigin.offset(127, 0, z));
                     this.printRows.add(edgeRow);
                 }
                 break;
@@ -976,8 +977,8 @@ public class AutoPrinterMap extends WalkModule {
         for (int y = -2; y <= 1; y++) {
             for (int x = -searchRange; x < searchRange; x++) {
                 for (int z = -searchRange; z < searchRange; z++) {
-                    BlockPos pos = this.mapCenter.add(x, y, z);
-                    Block block = this.mc.world.getBlockState(pos).getBlock();
+                    BlockPos pos = this.mapCenter.offset(x, y, z);
+                    Block block = this.mc.level.getBlockState(pos).getBlock();
                     if (predicate.test(block)) {
                         return pos;
                     }
@@ -994,14 +995,14 @@ public class AutoPrinterMap extends WalkModule {
             int startX = Math.max(-2 - rowWidth, this.mapOrigin.getX() - pos.getX());
             for (int x = startX; x <= 1; x++) {
                 for (int z = -2; z <= 2; z++) {
-                    scanPositions.add(pos.add(x, 0, z));
+                    scanPositions.add(pos.offset(x, 0, z));
                 }
             }
         } else {
             int startX = Math.min(2 + rowWidth, this.mapOrigin.getX() + 127 - pos.getX());
             for (int x = startX; x >= -1; x--) {
                 for (int z = -2; z <= 2; z++) {
-                    scanPositions.add(pos.add(x, 0, z));
+                    scanPositions.add(pos.offset(x, 0, z));
                 }
             }
         }
@@ -1032,10 +1033,10 @@ public class AutoPrinterMap extends WalkModule {
             ++value;
         }
         for (int offset : offsets) {
-            BlockPos checkPos = pos.add(z, 0, offset);
+            BlockPos checkPos = pos.offset(z, 0, offset);
             BlockState schematicState = this.schematicWorld.getBlockState(checkPos);
             if (schematicState.isAir()) continue;
-            BlockState worldState = this.mc.world.getBlockState(checkPos);
+            BlockState worldState = this.mc.level.getBlockState(checkPos);
             Item item = schematicState.getBlock().asItem();
             Block worldBlock = worldState.getBlock();
             if (item == worldBlock.asItem() || !worldState.isAir() && worldBlock != Blocks.WATER) continue;
@@ -1048,7 +1049,7 @@ public class AutoPrinterMap extends WalkModule {
         if (!itemClearUp.isActive()) {
             this.warning("快捷物品操作模块未开启, 跳过排序");
             itemClearUp.toggle();
-        } else if (!(this.mc.currentScreen instanceof InventoryScreen)) {
+        } else if (!(this.mc.screen instanceof InventoryScreen)) {
             this.mc.setScreen(new InventoryScreen(this.mc.player));
             this.setDelay();
         } else if (!this.sortingInProgress) {
@@ -1080,7 +1081,7 @@ public class AutoPrinterMap extends WalkModule {
             if (this.currentPrintPos == null) {
                 return Collections.emptyList();
             }
-            if (this.mc.player.getEntityPos().distanceTo(this.currentPrintPos.toCenterPos()) > 10.0) {
+            if (this.mc.player.position().distanceTo(this.currentPrintPos.getCenter()) > 10.0) {
                 return Collections.emptyList();
             }
             return this.getNeededPositions(this.currentPrintPos);

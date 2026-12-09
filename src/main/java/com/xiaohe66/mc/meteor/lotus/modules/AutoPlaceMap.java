@@ -23,21 +23,21 @@ import meteordevelopment.meteorclient.utils.render.color.Color;
 import meteordevelopment.meteorclient.utils.world.BlockUtils;
 import meteordevelopment.orbit.EventHandler;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
-import net.minecraft.client.network.ClientPlayerEntity;
-import net.minecraft.component.DataComponentTypes;
-import net.minecraft.component.type.BundleContentsComponent;
-import net.minecraft.entity.decoration.ItemFrameEntity;
-import net.minecraft.item.BundleItem;
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.Items;
-import net.minecraft.screen.PlayerScreenHandler;
-import net.minecraft.text.Text;
-import net.minecraft.util.Hand;
-import net.minecraft.util.hit.BlockHitResult;
-import net.minecraft.util.hit.HitResult;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Box;
-import net.minecraft.util.math.Direction;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.decoration.ItemFrame;
+import net.minecraft.world.inventory.InventoryMenu;
+import net.minecraft.world.item.BundleItem;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.component.BundleContents;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
 
 public class AutoPlaceMap extends StepModule {
     private final Setting<AutoPlaceOrder> placeOrder = sgGeneral.add(new EnumSetting.Builder<AutoPlaceOrder>()
@@ -58,7 +58,7 @@ public class AutoPlaceMap extends StepModule {
         this.addStep(Steps.PLACE, this::place);
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             if (this.mc.player != null && this.isActive() && this.step != Steps.PLACE) {
-                boolean rightClicking = this.mc.options.useKey.isPressed();
+                boolean rightClicking = this.mc.options.keyUse.isDown();
                 if (rightClicking && !this.wasRightClicking) {
                     this.checkItemFramePlacement();
                 }
@@ -73,14 +73,14 @@ public class AutoPlaceMap extends StepModule {
     }
 
     private void preparePlace() {
-        ItemFrameEntity firstFrame = this.getItemFrameAtPosition(this.blockPos1);
-        ItemFrameEntity lastFrame = this.getItemFrameAtPosition(this.blockPos2);
+        ItemFrame firstFrame = this.getItemFrameAtPosition(this.blockPos1);
+        ItemFrame lastFrame = this.getItemFrameAtPosition(this.blockPos2);
         if (firstFrame == null || lastFrame == null) {
             return;
         }
 
-        Direction facing = firstFrame.getFacing();
-        if (facing != lastFrame.getFacing()) {
+        Direction facing = firstFrame.getNearestViewDirection();
+        if (facing != lastFrame.getNearestViewDirection()) {
             this.warning("方向不一致");
             return;
         }
@@ -98,8 +98,8 @@ public class AutoPlaceMap extends StepModule {
         HashMap<String, Integer> needCount = new HashMap<>();
 
         for (PlaceMapPos placeMapPos : this.placePosList) {
-            ItemFrameEntity itemFrame = this.getItemFrameAtPosition(placeMapPos.getBlockPos());
-            if (itemFrame == null || itemFrame.getHeldItemStack().isEmpty()) {
+            ItemFrame itemFrame = this.getItemFrameAtPosition(placeMapPos.getBlockPos());
+            if (itemFrame == null || itemFrame.getItem().isEmpty()) {
                 needCount.merge(placeMapPos.getName(), 1, Integer::sum);
             }
         }
@@ -113,11 +113,11 @@ public class AutoPlaceMap extends StepModule {
         Set<String> missingNames = this.subtractInventoryCounts(needCount);
         if (missingNames.isEmpty() || !this.moveMissingToInventory(missingNames)) {
             PlaceMapPos mainHandPos = null;
-            ItemFrameEntity mainHandFrame = null;
+            ItemFrame mainHandFrame = null;
             PlaceMapPos hotbarPos = null;
-            ItemFrameEntity hotbarFrame = null;
+            ItemFrame hotbarFrame = null;
             PlaceMapPos otherPos = null;
-            ItemFrameEntity otherFrame = null;
+            ItemFrame otherFrame = null;
             int size = this.placePosList.size();
 
             for (int i = 0; i < size; i++) {
@@ -127,8 +127,8 @@ public class AutoPlaceMap extends StepModule {
                     this.placeIndex = 0;
                 }
 
-                ItemFrameEntity itemFrame = this.getItemFrameAtPosition(targetPos.getBlockPos());
-                if ((itemFrame == null || itemFrame.getHeldItemStack().isEmpty()) && !this.isOutOfReach(targetPos.getBlockPos(), itemFrame)) {
+                ItemFrame itemFrame = this.getItemFrameAtPosition(targetPos.getBlockPos());
+                if ((itemFrame == null || itemFrame.getItem().isEmpty()) && !this.isOutOfReach(targetPos.getBlockPos(), itemFrame)) {
                     if (itemFrame == null) {
                         if (otherPos == null) {
                             otherPos = targetPos;
@@ -177,7 +177,7 @@ public class AutoPlaceMap extends StepModule {
     private Set<String> subtractInventoryCounts(Map<String, Integer> needCount) {
         for (int i = 0; i < 36; i++) {
             ItemStack stack = this.getItemStack(i);
-            Text customName = stack.getCustomName();
+            Component customName = stack.getCustomName();
             if (stack.getItem() == Items.FILLED_MAP && customName != null) {
                 needCount.merge(customName.getString(), -stack.getCount(), Integer::sum);
             }
@@ -192,7 +192,7 @@ public class AutoPlaceMap extends StepModule {
         return missingNames;
     }
 
-    private void doPlace(PlaceMapPos placeMapPos, ItemFrameEntity itemFrame) {
+    private void doPlace(PlaceMapPos placeMapPos, ItemFrame itemFrame) {
         if (itemFrame == null) {
             FindItemResult frameResult = this.findFrame();
             if (frameResult.found()) {
@@ -223,7 +223,7 @@ public class AutoPlaceMap extends StepModule {
     }
 
     private boolean moveMissingToInventory(Set<String> missingNames) {
-        if (!(this.mc.player.currentScreenHandler instanceof PlayerScreenHandler)) {
+        if (!(this.mc.player.containerMenu instanceof InventoryMenu)) {
             HeInvUtils.closeCurScreen();
             this.setDelay();
             return true;
@@ -248,10 +248,10 @@ public class AutoPlaceMap extends StepModule {
         for (int i = 0; i < 36; i++) {
             ItemStack stack = this.getItemStack(i);
             if (stack.getItem() instanceof BundleItem) {
-                BundleContentsComponent bundleContents = stack.get(DataComponentTypes.BUNDLE_CONTENTS);
+                BundleContents bundleContents = stack.get(DataComponents.BUNDLE_CONTENTS);
                 if (bundleContents != null) {
-                    for (ItemStack bundleStack : bundleContents.iterate()) {
-                        Text customName = bundleStack.getCustomName();
+                    for (ItemStack bundleStack : bundleContents.itemCopyStream().toList()) {
+                        Component customName = bundleStack.getCustomName();
                         if (bundleStack.getItem() == Items.FILLED_MAP && customName != null && names.contains(customName.getString())) {
                             return i;
                         }
@@ -263,9 +263,9 @@ public class AutoPlaceMap extends StepModule {
         return -1;
     }
 
-    private boolean isOutOfReach(BlockPos blockPos, ItemFrameEntity itemFrame) {
-        double range = itemFrame == null ? this.mc.player.getBlockInteractionRange() : this.mc.player.getEntityInteractionRange();
-        return this.mc.player.getEyePos().squaredDistanceTo(blockPos.toCenterPos()) > range * range;
+    private boolean isOutOfReach(BlockPos blockPos, ItemFrame itemFrame) {
+        double range = itemFrame == null ? this.mc.player.blockInteractionRange() : this.mc.player.entityInteractionRange();
+        return this.mc.player.getEyePosition().distanceToSqr(blockPos.getCenter()) > range * range;
     }
 
     private FindItemResult findMap(String mapName) {
@@ -277,16 +277,16 @@ public class AutoPlaceMap extends StepModule {
     }
 
     private void checkItemFramePlacement() {
-        ClientPlayerEntity player = this.mc.player;
-        ItemStack mainHandStack = player.getStackInHand(Hand.MAIN_HAND);
-        ItemStack offHandStack = player.getStackInHand(Hand.OFF_HAND);
-        boolean hasFrame = mainHandStack.isOf(Items.ITEM_FRAME) || offHandStack.isOf(Items.ITEM_FRAME) || mainHandStack.isOf(Items.GLOW_ITEM_FRAME) || offHandStack.isOf(Items.GLOW_ITEM_FRAME);
+        LocalPlayer player = this.mc.player;
+        ItemStack mainHandStack = player.getItemInHand(InteractionHand.MAIN_HAND);
+        ItemStack offHandStack = player.getItemInHand(InteractionHand.OFF_HAND);
+        boolean hasFrame = mainHandStack.is(Items.ITEM_FRAME) || offHandStack.is(Items.ITEM_FRAME) || mainHandStack.is(Items.GLOW_ITEM_FRAME) || offHandStack.is(Items.GLOW_ITEM_FRAME);
         if (hasFrame) {
-            if (this.mc.crosshairTarget != null && this.mc.crosshairTarget.getType() == HitResult.Type.BLOCK) {
-                BlockHitResult blockHit = (BlockHitResult)this.mc.crosshairTarget;
+            if (this.mc.hitResult != null && this.mc.hitResult.getType() == HitResult.Type.BLOCK) {
+                BlockHitResult blockHit = (BlockHitResult)this.mc.hitResult;
                 BlockPos blockPos = blockHit.getBlockPos();
-                Direction side = blockHit.getSide();
-                BlockPos framePos = blockPos.offset(side);
+                Direction side = blockHit.getDirection();
+                BlockPos framePos = blockPos.relative(side);
                 if (this.blockPos1 == null) {
                     this.blockPos1 = new BlockPos(framePos);
                 } else {
@@ -301,8 +301,8 @@ public class AutoPlaceMap extends StepModule {
         int emptyFrameCount = 0;
 
         for (PlaceMapPos placeMapPos : this.placePosList) {
-            ItemFrameEntity itemFrame = this.getItemFrameAtPosition(placeMapPos.getBlockPos());
-            if (itemFrame != null && !itemFrame.getHeldItemStack().isEmpty()) {
+            ItemFrame itemFrame = this.getItemFrameAtPosition(placeMapPos.getBlockPos());
+            if (itemFrame != null && !itemFrame.getItem().isEmpty()) {
                 placeMapPos.setDone(true);
             } else {
                 emptyFrameCount++;
@@ -316,9 +316,9 @@ public class AutoPlaceMap extends StepModule {
             if (stack.getItem() == Items.FILLED_MAP) {
                 this.addMapNames(mapNames, stack);
             } else if (stack.getItem() instanceof BundleItem) {
-                BundleContentsComponent bundleContents = stack.get(DataComponentTypes.BUNDLE_CONTENTS);
+                BundleContents bundleContents = stack.get(DataComponents.BUNDLE_CONTENTS);
                 if (bundleContents != null) {
-                    for (ItemStack bundleStack : bundleContents.iterate()) {
+                    for (ItemStack bundleStack : bundleContents.itemCopyStream().toList()) {
                         if (bundleStack.getItem() == Items.FILLED_MAP) {
                             this.addMapNames(mapNames, bundleStack);
                         }
@@ -344,7 +344,7 @@ public class AutoPlaceMap extends StepModule {
     }
 
     private void addMapNames(List<String> mapNames, ItemStack stack) {
-        Text customName = stack.getCustomName();
+        Component customName = stack.getCustomName();
         if (customName != null) {
             for (int i = 0; i < stack.getCount(); i++) {
                 mapNames.add(customName.getString());
@@ -468,13 +468,13 @@ public class AutoPlaceMap extends StepModule {
         }
     }
 
-    public ItemFrameEntity getItemFrameAtPosition(BlockPos framePos) {
-        if (this.mc.world == null) {
+    public ItemFrame getItemFrameAtPosition(BlockPos framePos) {
+        if (this.mc.level == null) {
             return null;
         }
 
-        Box searchBox = new Box(framePos.getX(), framePos.getY(), framePos.getZ(), framePos.getX() + 1, framePos.getY() + 1, framePos.getZ() + 1);
-        List<ItemFrameEntity> itemFrames = this.mc.world.getEntitiesByClass(ItemFrameEntity.class, searchBox, itemFrame -> itemFrame.getBlockPos().equals(framePos));
+        AABB searchBox = new AABB(framePos.getX(), framePos.getY(), framePos.getZ(), framePos.getX() + 1, framePos.getY() + 1, framePos.getZ() + 1);
+        List<ItemFrame> itemFrames = this.mc.level.getEntitiesOfClass(ItemFrame.class, searchBox, itemFrame -> itemFrame.blockPosition().equals(framePos));
         return itemFrames.isEmpty() ? null : itemFrames.getFirst();
     }
 

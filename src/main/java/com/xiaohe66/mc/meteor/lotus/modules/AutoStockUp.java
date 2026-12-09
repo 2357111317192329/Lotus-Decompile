@@ -25,18 +25,18 @@ import meteordevelopment.meteorclient.settings.Setting;
 import meteordevelopment.meteorclient.systems.modules.Modules;
 import meteordevelopment.meteorclient.utils.misc.Names;
 import meteordevelopment.meteorclient.utils.player.InvUtils;
-import net.minecraft.block.BlockState;
-import net.minecraft.block.ShulkerBoxBlock;
-import net.minecraft.entity.ItemEntity;
-import net.minecraft.item.Item;
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.Items;
-import net.minecraft.network.packet.c2s.play.PlayerInteractBlockC2SPacket;
-import net.minecraft.util.Hand;
-import net.minecraft.util.hit.BlockHitResult;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Direction;
-import net.minecraft.util.math.Vec3d;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.network.protocol.game.ServerboundUseItemOnPacket;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.ShulkerBoxBlock;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
 
 import java.util.Comparator;
 import java.util.HashMap;
@@ -101,7 +101,7 @@ public class AutoStockUp extends WalkModule {
     private void doInit(Boolean enabled) {
         if (Boolean.TRUE.equals(enabled)) {
             this.initSetting.set(false);
-            if (this.mc.player != null && this.mc.world != null) {
+            if (this.mc.player != null && this.mc.level != null) {
                 this.clear();
                 this.checkCounter = 0;
                 Map<ItemBo, StoragePos> scanResult = HePosUtils.scanFramesPiston(this.scanRange.get(), 4);
@@ -120,9 +120,9 @@ public class AutoStockUp extends WalkModule {
                 this.emptyPos = scanResult.remove(ItemBo.of(this.emptyBoxMarker.get()));
                 this.stockPos = scanResult.remove(ItemBo.of(this.stockBoxMarker.get()));
                 if (this.emptyPos == null) {
-                    this.warning("未检测到<空盒>位置, 请在任意展示框放置" + this.stockBoxMarker.get().getName().getString());
+                    this.warning("未检测到<空盒>位置, 请在任意展示框放置" + Names.get(this.stockBoxMarker.get()));
                 } else if (this.stockPos == null) {
-                    this.warning("未检测到<备货>位置, 请在任意展示框放置" + this.stockBoxMarker.get().getName().getString());
+                    this.warning("未检测到<备货>位置, 请在任意展示框放置" + Names.get(this.stockBoxMarker.get()));
                 } else {
                     this.itemPositions.clear();
                     for (Map.Entry<ItemBo, StoragePos> entry : scanResult.entrySet()) {
@@ -172,7 +172,7 @@ public class AutoStockUp extends WalkModule {
             return null;
         }
         Object2IntOpenHashMap<BlockState> blockCounts = new Object2IntOpenHashMap<>();
-        BlockPos.Mutable mutablePos = new BlockPos.Mutable();
+        BlockPos.MutableBlockPos mutablePos = new BlockPos.MutableBlockPos();
         for (Box bounds : placement.getSubRegionBoxes(SubRegionPlacement.RequiredEnabled.PLACEMENT_ENABLED).values()) {
             BlockPos pos1 = bounds.getPos1();
             BlockPos pos2 = bounds.getPos2();
@@ -233,7 +233,7 @@ public class AutoStockUp extends WalkModule {
                 pos = this.stockPos.getTakePos();
             } else {
                 pos = this.stockPos.getKitPos();
-                BlockState state = this.mc.world.getBlockState(pos);
+                BlockState state = this.mc.level.getBlockState(pos);
                 if (!HeItemUtils.isShulkerBox(state.getBlock().asItem())) {
                     this.closeNext(Steps.NEXT);
                     return;
@@ -242,7 +242,7 @@ public class AutoStockUp extends WalkModule {
             this.openChest(pos, container -> {
                 Map<ItemBo, Integer> found = new HashMap<>();
                 for (int slotIndex = 0; slotIndex < this.getScreenMainSize(); slotIndex++) {
-                    ItemStack stack = container.getSlot(slotIndex).getStack();
+                    ItemStack stack = container.getSlot(slotIndex).getItem();
                     if (!stack.isEmpty()) {
                         if (HeItemUtils.isShulkerBox(stack.getItem())) {
                             ShulkerBoxReader reader = new ShulkerBoxReader(stack);
@@ -278,10 +278,10 @@ public class AutoStockUp extends WalkModule {
 
     private void dispatch() {
         List<ItemEntity> items = this.mc
-            .world
-            .getEntitiesByClass(ItemEntity.class, this.mc.player.getBoundingBox().expand(5.0), item -> HeItemUtils.isShulkerBox(item.getStack().getItem()));
+            .level
+            .getEntitiesOfClass(ItemEntity.class, this.mc.player.getBoundingBox().inflate(5.0), item -> HeItemUtils.isShulkerBox(item.getItem().getItem()));
         if (!items.isEmpty()) {
-            BlockPos itemPos = items.getFirst().getBlockPos();
+            BlockPos itemPos = items.getFirst().blockPosition();
             if (itemPos.getY() != this.mc.player.getBlockY()) {
                 BlockPos atPlayerY = new BlockPos(itemPos.getX(), this.mc.player.getBlockY(), itemPos.getZ());
                 BlockPos standablePos = HeBlockUtils.getCanStandPos(atPlayerY, 1);
@@ -349,7 +349,7 @@ public class AutoStockUp extends WalkModule {
     }
 
     private void putItem() {
-        BlockState state = this.mc.world.getBlockState(this.stockPos.getKitPos());
+        BlockState state = this.mc.level.getBlockState(this.stockPos.getKitPos());
         if (state.isAir()) {
             this.closeNext(Steps.PLACE_EMPTY_KIT2);
         } else if (!(state.getBlock() instanceof ShulkerBoxBlock)) {
@@ -413,7 +413,7 @@ public class AutoStockUp extends WalkModule {
             this.closeNext(Steps.PUT_ITEM);
         } else {
             if (groups < this.wholeBoxThreshold.get()) {
-                BlockState state = this.mc.world.getBlockState(this.currentPos.getKitPos());
+                BlockState state = this.mc.level.getBlockState(this.currentPos.getKitPos());
                 if (!state.isAir()) {
                     this.closeNext(Steps.TAKE_ITEM);
                     return;
@@ -452,7 +452,7 @@ public class AutoStockUp extends WalkModule {
     }
 
     private void placeKit() {
-        BlockState state = this.mc.world.getBlockState(this.currentPos.getKitPos());
+        BlockState state = this.mc.level.getBlockState(this.currentPos.getKitPos());
         if (!state.isAir()) {
             if (state.getBlock() instanceof ShulkerBoxBlock) {
                 this.step = Steps.TAKE_ITEM;
@@ -513,7 +513,7 @@ public class AutoStockUp extends WalkModule {
     }
 
     private void takeFromKit() {
-        BlockState state = this.mc.world.getBlockState(this.currentPos.getKitPos());
+        BlockState state = this.mc.level.getBlockState(this.currentPos.getKitPos());
         if (!(state.getBlock() instanceof ShulkerBoxBlock)) {
             this.closeNext(Steps.PLACE_KIT);
         } else if (this.notInOperationRange(this.currentPos)) {
@@ -552,7 +552,7 @@ public class AutoStockUp extends WalkModule {
     }
 
     private void placeEmptyKit() {
-        BlockState state = this.mc.world.getBlockState(this.stockPos.getKitPos());
+        BlockState state = this.mc.level.getBlockState(this.stockPos.getKitPos());
         if (state.getBlock() instanceof ShulkerBoxBlock) {
             this.step = Steps.PUT_ITEM;
         } else if (!state.isAir()) {
@@ -575,10 +575,10 @@ public class AutoStockUp extends WalkModule {
         if (this.notInOperationRange(this.breakPos)) {
             this.gotoBtnPos(this.breakPos, "<挖盒子>距离不够, 尝试移动", Steps.BREAK_KIT);
         } else {
-            Vec3d position = Vec3d.ofCenter(this.breakPos.getBtnPos()).add(0.0, -0.5, 0.0);
+            Vec3 position = Vec3.atCenterOf(this.breakPos.getBtnPos()).add(0.0, -0.5, 0.0);
             BlockHitResult hitResult = new BlockHitResult(position, Direction.UP, this.breakPos.getBtnPos(), false);
-            PlayerInteractBlockC2SPacket packet = new PlayerInteractBlockC2SPacket(Hand.MAIN_HAND, hitResult, 0);
-            this.mc.getNetworkHandler().sendPacket(packet);
+            ServerboundUseItemOnPacket packet = new ServerboundUseItemOnPacket(InteractionHand.MAIN_HAND, hitResult, 0);
+            this.mc.getConnection().send(packet);
             this.step = Steps.NEXT;
             this.setDelay(40);
         }
@@ -595,7 +595,7 @@ public class AutoStockUp extends WalkModule {
 
     private int remainingGroups() {
         int remaining = this.remainingCount();
-        return remaining <= 0 ? 0 : (remaining - 1) / this.currentItem.getItem().getMaxCount() + 1;
+        return remaining <= 0 ? 0 : (remaining - 1) / this.currentItem.getItem().getDefaultMaxStackSize() + 1;
     }
 
     private int remainingCount() {

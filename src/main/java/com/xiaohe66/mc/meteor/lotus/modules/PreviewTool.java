@@ -25,8 +25,8 @@ import meteordevelopment.meteorclient.utils.misc.Keybind;
 import meteordevelopment.meteorclient.utils.render.color.Color;
 import meteordevelopment.meteorclient.utils.render.color.SettingColor;
 import meteordevelopment.orbit.EventHandler;
-import net.minecraft.client.gui.screen.ingame.HandledScreen;
-import net.minecraft.screen.ScreenHandler;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.world.inventory.AbstractContainerMenu;
 
 public class PreviewTool extends BaseModule {
     private final SettingGroup iconGroup = this.settings.createGroup("盒子图标");
@@ -194,26 +194,26 @@ public class PreviewTool extends BaseModule {
 
     @EventHandler
     private void onOpenScreen(ScreenRenderEvent event) {
-        if (this.kitSpread.get() && this.mc.currentScreen instanceof HandledScreen) {
+        if (this.kitSpread.get() && this.mc.screen instanceof AbstractContainerScreen) {
             this.kitSpreadRenderer.onOpenScreen(event);
         }
     }
 
     @EventHandler
     private void onMouseScroll(MouseScrollEvent event) {
-        if (this.kitSpread.get() && this.mc.currentScreen instanceof HandledScreen) {
+        if (this.kitSpread.get() && this.mc.screen instanceof AbstractContainerScreen) {
             this.kitSpreadRenderer.onMouseScroll(event);
         }
     }
 
     @EventHandler
     private void onHandledScreenRenderEvent(HandledScreenRenderEvent event) {
-        if (this.mc.currentScreen instanceof HandledScreen handledScreen) {
+        if (this.mc.screen instanceof AbstractContainerScreen<?> handledScreen) {
             if (this.boxPreview.get()) {
                 this.previewRenderer.updatePinned(event.getMouseX(), event.getMouseY(), event.getHoveredSlot());
             }
 
-            ScreenHandler screenHandler = handledScreen.getScreenHandler();
+            AbstractContainerMenu screenHandler = handledScreen.getMenu();
             this.markRenderer.update(screenHandler);
             if (this.kitIcon.get()) {
                 this.kitIconRenderer.render(event.getDrawContext(), screenHandler.slots);
@@ -224,8 +224,8 @@ public class PreviewTool extends BaseModule {
     @EventHandler
     private void onRender2D(Render2DEvent event) {
         this.markRenderer.clearTick();
-        if (this.kitIcon.get() && !(this.mc.currentScreen instanceof HandledScreen)) {
-            this.kitIconRenderer.render(event.drawContext);
+        if (this.kitIcon.get() && !(this.mc.screen instanceof AbstractContainerScreen)) {
+            this.kitIconRenderer.render(event.graphics);
         }
     }
 

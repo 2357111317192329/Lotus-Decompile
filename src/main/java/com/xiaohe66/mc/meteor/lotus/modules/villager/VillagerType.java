@@ -2,11 +2,11 @@ package com.xiaohe66.mc.meteor.lotus.modules.villager;
 
 import java.util.List;
 import java.util.Set;
-import net.minecraft.item.Item;
-import net.minecraft.item.Items;
-import net.minecraft.registry.RegistryKey;
-import net.minecraft.registry.entry.RegistryEntry;
-import net.minecraft.village.VillagerProfession;
+import net.minecraft.core.Holder;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.world.entity.npc.villager.VillagerProfession;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.Items;
 
 public enum VillagerType {
     盔甲匠(
@@ -184,11 +184,11 @@ public enum VillagerType {
     武器匠(Items.GRINDSTONE, VillagerProfession.WEAPONSMITH, Set.of(Items.DIAMOND_AXE, Items.DIAMOND_SWORD), List.of(Items.DIAMOND_AXE, Items.DIAMOND_SWORD));
 
     private final Item item;
-    private final RegistryKey<VillagerProfession> profession;
+    private final ResourceKey<VillagerProfession> profession;
     private final Set<Item> canVillagerItemSet;
     private final List<Item> defaultVillagerItemList;
 
-    private VillagerType(Item item, RegistryKey<VillagerProfession> profession, Set<Item> canVillagerItemSet, List<Item> defaultVillagerItemList) {
+    private VillagerType(Item item, ResourceKey<VillagerProfession> profession, Set<Item> canVillagerItemSet, List<Item> defaultVillagerItemList) {
         this.item = item;
         this.profession = profession;
         this.canVillagerItemSet = canVillagerItemSet;
@@ -199,7 +199,7 @@ public enum VillagerType {
         return this.item;
     }
 
-    public RegistryKey<VillagerProfession> getProfession() {
+    public ResourceKey<VillagerProfession> getProfession() {
         return this.profession;
     }
 
@@ -211,9 +211,9 @@ public enum VillagerType {
         return this.defaultVillagerItemList;
     }
 
-    public static VillagerType fromEntry(RegistryEntry<VillagerProfession> entry) {
+    public static VillagerType fromEntry(Holder<VillagerProfession> entry) {
         for (VillagerType villagerType : values()) {
-            if (entry.matchesKey(villagerType.getProfession())) {
+            if (entry.is(villagerType.getProfession())) {
                 return villagerType;
             }
         }

@@ -4,13 +4,13 @@ import java.util.Collection;
 import java.util.HashSet;
 import java.util.Set;
 import meteordevelopment.meteorclient.utils.misc.ISerializable;
-import net.minecraft.item.Item;
-import net.minecraft.item.Items;
-import net.minecraft.nbt.NbtCompound;
-import net.minecraft.nbt.NbtElement;
-import net.minecraft.nbt.NbtList;
-import net.minecraft.registry.Registries;
-import net.minecraft.util.Identifier;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.Tag;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.Items;
 
 /**
  * 散装物品整理映射：目标物品 -> 忽略整理的关联物品集合。
@@ -55,13 +55,13 @@ public class ClearUpMapping implements ISerializable<ClearUpMapping> {
     }
 
     @Override
-    public NbtCompound toTag() {
-        NbtCompound nbt = new NbtCompound();
-        nbt.putString("targetItem", Registries.ITEM.getId(this.targetItem).toString());
-        NbtList relatedList = new NbtList();
+    public CompoundTag toTag() {
+        CompoundTag nbt = new CompoundTag();
+        nbt.putString("targetItem", BuiltInRegistries.ITEM.getKey(this.targetItem).toString());
+        ListTag relatedList = new ListTag();
         for (Item relatedItem : this.relatedItems) {
-            NbtCompound element = new NbtCompound();
-            element.putString("id", Registries.ITEM.getId(relatedItem).toString());
+            CompoundTag element = new CompoundTag();
+            element.putString("id", BuiltInRegistries.ITEM.getKey(relatedItem).toString());
             relatedList.add(element);
         }
         nbt.put("relatedItems", relatedList);
@@ -70,26 +70,26 @@ public class ClearUpMapping implements ISerializable<ClearUpMapping> {
     }
 
     /**
-     * 从 nbt 载入映射内容（{@link #fromTag(NbtCompound)} 的实现）。
+     * 从 nbt 载入映射内容（{@link #fromTag(CompoundTag)} 的实现）。
      */
-    public ClearUpMapping loadFromTag(NbtCompound nbt) {
-        Identifier targetId = Identifier.tryParse(nbt.getString("targetItem", ""));
-        this.targetItem = targetId != null ? Registries.ITEM.get(targetId) : Items.AIR;
+    public ClearUpMapping loadFromTag(CompoundTag nbt) {
+        Identifier targetId = Identifier.tryParse(nbt.getStringOr("targetItem", ""));
+        this.targetItem = targetId != null ? BuiltInRegistries.ITEM.getValue(targetId) : Items.AIR;
         this.relatedItems = new HashSet<>();
-        for (NbtElement element : nbt.getListOrEmpty("relatedItems")) {
-            if (element instanceof NbtCompound elementCompound) {
-                Identifier relatedId = Identifier.tryParse(elementCompound.getString("id", ""));
+        for (Tag element : nbt.getListOrEmpty("relatedItems")) {
+            if (element instanceof CompoundTag elementCompound) {
+                Identifier relatedId = Identifier.tryParse(elementCompound.getStringOr("id", ""));
                 if (relatedId != null) {
-                    this.relatedItems.add(Registries.ITEM.get(relatedId));
+                    this.relatedItems.add(BuiltInRegistries.ITEM.getValue(relatedId));
                 }
             }
         }
-        this.enabled = nbt.getBoolean("enabled", true);
+        this.enabled = nbt.getBooleanOr("enabled", true);
         return this;
     }
 
     @Override
-    public ClearUpMapping fromTag(NbtCompound nbt) {
+    public ClearUpMapping fromTag(CompoundTag nbt) {
         return this.loadFromTag(nbt);
     }
 }

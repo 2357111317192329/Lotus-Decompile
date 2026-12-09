@@ -8,56 +8,52 @@ import meteordevelopment.meteorclient.MeteorClient;
 import meteordevelopment.meteorclient.utils.player.ChatUtils;
 import meteordevelopment.meteorclient.utils.player.InvUtils;
 import meteordevelopment.meteorclient.utils.world.BlockUtils;
-import net.minecraft.block.AnvilBlock;
-import net.minecraft.block.BarrelBlock;
-import net.minecraft.block.BedBlock;
-import net.minecraft.block.Block;
-import net.minecraft.block.BlockState;
-import net.minecraft.block.Blocks;
-import net.minecraft.block.BrewingStandBlock;
-import net.minecraft.block.ChestBlock;
-import net.minecraft.block.CraftingTableBlock;
-import net.minecraft.block.DispenserBlock;
-import net.minecraft.block.EnchantingTableBlock;
-import net.minecraft.block.EnderChestBlock;
-import net.minecraft.block.FluidBlock;
-import net.minecraft.block.FurnaceBlock;
-import net.minecraft.block.HopperBlock;
-import net.minecraft.block.ShulkerBoxBlock;
-import net.minecraft.block.SlabBlock;
-import net.minecraft.block.TrapdoorBlock;
-import net.minecraft.block.entity.BlockEntity;
-import net.minecraft.block.enums.BlockHalf;
-import net.minecraft.block.enums.SlabType;
-import net.minecraft.entity.player.PlayerInventory;
-import net.minecraft.inventory.Inventory;
-import net.minecraft.item.BlockItem;
-import net.minecraft.item.ItemStack;
-import net.minecraft.registry.tag.BlockTags;
-import net.minecraft.state.property.Properties;
-import net.minecraft.util.ActionResult;
-import net.minecraft.util.Hand;
-import net.minecraft.util.hit.BlockHitResult;
-import net.minecraft.util.hit.HitResult.Type;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Box;
-import net.minecraft.util.math.Direction;
-import net.minecraft.util.math.MathHelper;
-import net.minecraft.util.math.Vec3d;
-import net.minecraft.util.math.Vec3i;
-import net.minecraft.util.math.Direction.Axis;
-import net.minecraft.util.math.Direction.AxisDirection;
-import net.minecraft.util.shape.VoxelShape;
-import net.minecraft.world.RaycastContext;
-import net.minecraft.world.RaycastContext.FluidHandling;
-import net.minecraft.world.RaycastContext.ShapeType;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.Vec3i;
+import net.minecraft.tags.BlockTags;
+import net.minecraft.util.Mth;
+import net.minecraft.world.Container;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.level.block.AnvilBlock;
+import net.minecraft.world.level.block.BarrelBlock;
+import net.minecraft.world.level.block.BedBlock;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.BrewingStandBlock;
+import net.minecraft.world.level.block.ChestBlock;
+import net.minecraft.world.level.block.CraftingTableBlock;
+import net.minecraft.world.level.block.DispenserBlock;
+import net.minecraft.world.level.block.EnchantingTableBlock;
+import net.minecraft.world.level.block.EnderChestBlock;
+import net.minecraft.world.level.block.FurnaceBlock;
+import net.minecraft.world.level.block.HopperBlock;
+import net.minecraft.world.level.block.LiquidBlock;
+import net.minecraft.world.level.block.ShulkerBoxBlock;
+import net.minecraft.world.level.block.SlabBlock;
+import net.minecraft.world.level.block.TrapDoorBlock;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.block.state.properties.Half;
+import net.minecraft.world.level.block.state.properties.SlabType;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult.Type;
+import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.shapes.VoxelShape;
 
 public class HeBlockUtils {
     /**
      * 玩家是否正按著潛行鍵且處於潛行狀態（工作區版本特有的判斷）。
      */
     public static boolean isSneaking() {
-        return MeteorClient.mc.options.sneakKey.isPressed() && MeteorClient.mc.player.isSneaking();
+        return MeteorClient.mc.options.keyShift.isDown() && MeteorClient.mc.player.isShiftKeyDown();
     }
 
     public static boolean isClickable(BlockPos pos) {
@@ -65,8 +61,8 @@ public class HeBlockUtils {
     }
 
     public static boolean isClickable(BlockPos pos, boolean allowClick) {
-        BlockState state = MeteorClient.mc.world.getBlockState(pos);
-        if (state.getOutlineShape(MeteorClient.mc.world, pos).isEmpty()) {
+        BlockState state = MeteorClient.mc.level.getBlockState(pos);
+        if (state.getShape(MeteorClient.mc.level, pos).isEmpty()) {
             return false;
         }
         if (allowClick) {
@@ -77,16 +73,20 @@ public class HeBlockUtils {
     }
 
     public static boolean isReplaceable(BlockPos pos) {
-        return MeteorClient.mc.world.getBlockState(pos).isReplaceable();
+        return MeteorClient.mc.level.getBlockState(pos).canBeReplaced();
     }
 
-    public static boolean hasLineOfSight(Vec3d target, Direction side) {
+    public static boolean hasLineOfSight(Vec3 target, Direction side) {
         if (side == null) {
             return false;
         }
         BlockHitResult result = MeteorClient.mc
-            .world
-            .raycast(new RaycastContext(MeteorClient.mc.player.getEyePos(), target, ShapeType.COLLIDER, FluidHandling.NONE, MeteorClient.mc.player));
+            .level
+            .clip(
+                new ClipContext(
+                    MeteorClient.mc.player.getEyePosition(), target, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, MeteorClient.mc.player
+                )
+            );
         return result == null || result.getType() == Type.MISS;
     }
 
@@ -101,15 +101,15 @@ public class HeBlockUtils {
 
     public static void open(BlockPos pos, Direction side) {
         HeRotationUtils.keepRotation(pos, side);
-        Vec3i vector = side.getVector();
+        Vec3i vector = side.getUnitVec3i();
         double offset = 0.45;
-        Vec3d hitPos = new Vec3d(pos.getX() + 0.5 + vector.getX() * offset, pos.getY() + 0.5 + vector.getY() * offset, pos.getZ() + 0.5 + vector.getZ() * offset);
+        Vec3 hitPos = new Vec3(pos.getX() + 0.5 + vector.getX() * offset, pos.getY() + 0.5 + vector.getY() * offset, pos.getZ() + 0.5 + vector.getZ() * offset);
         open(pos, side, hitPos);
     }
 
-    public static void open(BlockPos pos, Direction side, Vec3d hitPos) {
+    public static void open(BlockPos pos, Direction side, Vec3 hitPos) {
         BlockHitResult result = new BlockHitResult(hitPos, side, pos, false);
-        MeteorClient.mc.interactionManager.interactBlock(MeteorClient.mc.player, Hand.MAIN_HAND, result);
+        MeteorClient.mc.gameMode.useItemOn(MeteorClient.mc.player, InteractionHand.MAIN_HAND, result);
     }
 
     public static boolean clickAdjacentBlock(BlockPos pos) {
@@ -117,17 +117,17 @@ public class HeBlockUtils {
         if (clickSide == null) {
             return false;
         }
-        BlockPos neighborPos = pos.offset(clickSide.getOpposite());
+        BlockPos neighborPos = pos.relative(clickSide.getOpposite());
         return clickBlock(neighborPos, clickSide);
     }
 
     public static boolean clickAdjacentBlock(BlockPos pos, Direction side) {
-        BlockPos neighborPos = pos.offset(side);
+        BlockPos neighborPos = pos.relative(side);
         return clickBlock(neighborPos, side.getOpposite());
     }
 
     public static boolean clickBlock(BlockPos pos, Direction side) {
-        Vec3d hitPos = getClickPoint(pos, side);
+        Vec3 hitPos = getClickPoint(pos, side);
         return clickBlock(pos, side, hitPos);
     }
 
@@ -137,8 +137,8 @@ public class HeBlockUtils {
             return false;
         }
         Block toPlace = Blocks.OBSIDIAN;
-        PlayerInventory inventory = MeteorClient.mc.player.getInventory();
-        ItemStack stack = inventory.getStack(slot);
+        Inventory inventory = MeteorClient.mc.player.getInventory();
+        ItemStack stack = inventory.getItem(slot);
         if (stack.getItem() instanceof BlockItem blockItem) {
             toPlace = blockItem.getBlock();
         }
@@ -146,10 +146,10 @@ public class HeBlockUtils {
         if (!BlockUtils.canPlaceBlock(pos, checkEntities, toPlace)) {
             return false;
         }
-        BlockPos neighborPos = pos.offset(side);
-        Vec3i vector = side.getOpposite().getVector();
+        BlockPos neighborPos = pos.relative(side);
+        Vec3i vector = side.getOpposite().getUnitVec3i();
         double offset = 0.45;
-        Vec3d hitPos = new Vec3d(
+        Vec3 hitPos = new Vec3(
             neighborPos.getX() + 0.5 + vector.getX() * offset, neighborPos.getY() + 0.5 + vector.getY() * offset, neighborPos.getZ() + 0.5 + vector.getZ() * offset
         );
         BlockHitResult result = new BlockHitResult(hitPos, side.getOpposite(), neighborPos, false);
@@ -157,7 +157,7 @@ public class HeBlockUtils {
             InvUtils.swap(slot, false);
         }
 
-        HeRotationUtils.rotate(hitPos, () -> BlockUtils.interact(result, Hand.MAIN_HAND, true));
+        HeRotationUtils.rotate(hitPos, () -> BlockUtils.interact(result, InteractionHand.MAIN_HAND, true));
         return true;
     }
 
@@ -166,59 +166,59 @@ public class HeBlockUtils {
         if (clickSide == null) {
             return false;
         }
-        BlockPos neighborPos = pos.offset(clickSide.getOpposite());
-        return placeBlock(neighborPos, clickSide, faceDirection, Vec3d.ZERO);
+        BlockPos neighborPos = pos.relative(clickSide.getOpposite());
+        return placeBlock(neighborPos, clickSide, faceDirection, Vec3.ZERO);
     }
 
     public static boolean placeBlock(BlockPos pos, Direction faceDirection, Direction blockFacing) {
-        BlockPos neighborPos = pos.offset(blockFacing);
-        return placeBlock(neighborPos, blockFacing.getOpposite(), faceDirection, Vec3d.ZERO);
+        BlockPos neighborPos = pos.relative(blockFacing);
+        return placeBlock(neighborPos, blockFacing.getOpposite(), faceDirection, Vec3.ZERO);
     }
 
     public static boolean placeSlab(BlockPos pos, BlockState state) {
-        if (!state.getProperties().contains(Properties.SLAB_TYPE)) {
+        if (!state.hasProperty(BlockStateProperties.SLAB_TYPE)) {
             return clickAdjacentBlock(pos);
         }
-        SlabType slabType = state.get(Properties.SLAB_TYPE);
+        SlabType slabType = state.getValue(BlockStateProperties.SLAB_TYPE);
         Direction clickSide = getSlabPlaceDirection(pos, slabType == SlabType.TOP);
         if (clickSide == null) {
             return false;
         }
-        BlockPos neighborPos = pos.offset(clickSide.getOpposite());
+        BlockPos neighborPos = pos.relative(clickSide.getOpposite());
         if (slabType == SlabType.TOP || slabType == SlabType.BOTTOM) {
             double yOffset = slabType == SlabType.TOP ? 0.25 : -0.25;
             return clickBlock(neighborPos, clickSide, getClickPoint(neighborPos, clickSide).add(0.0, yOffset, 0.0));
         }
         if (slabType == SlabType.DOUBLE) {
-            return clickBlockWithOffset(neighborPos, clickSide, new Vec3d(0.0, 0.25, 0.0));
+            return clickBlockWithOffset(neighborPos, clickSide, new Vec3(0.0, 0.25, 0.0));
         }
         return clickAdjacentBlock(pos);
     }
 
     public static boolean placeStairs(BlockPos pos, BlockState state) {
-        Direction facing = state.get(Properties.HORIZONTAL_FACING);
-        BlockHalf blockHalf = state.get(Properties.BLOCK_HALF);
-        if (blockHalf == BlockHalf.TOP) {
+        Direction facing = state.getValue(BlockStateProperties.HORIZONTAL_FACING);
+        Half blockHalf = state.getValue(BlockStateProperties.HALF);
+        if (blockHalf == Half.TOP) {
             Direction clickSide = getSlabPlaceDirection(pos, true);
             if (clickSide == null) {
                 return false;
             }
-            BlockPos neighborPos = pos.offset(clickSide.getOpposite());
-            return placeBlock(neighborPos, clickSide, facing, new Vec3d(0.0, 0.25, 0.0));
+            BlockPos neighborPos = pos.relative(clickSide.getOpposite());
+            return placeBlock(neighborPos, clickSide, facing, new Vec3(0.0, 0.25, 0.0));
         }
         Direction clickSide = getSlabPlaceDirection(pos, false);
         if (clickSide == null) {
             return false;
         }
-        BlockPos neighborPos = pos.offset(clickSide.getOpposite());
-        return placeBlock(neighborPos, clickSide, facing, new Vec3d(0.0, -0.25, 0.0));
+        BlockPos neighborPos = pos.relative(clickSide.getOpposite());
+        return placeBlock(neighborPos, clickSide, facing, new Vec3(0.0, -0.25, 0.0));
     }
 
     public static boolean placeTorch(BlockPos pos, BlockState state) {
         if (isWallTorch(state.getBlock())) {
-            Direction facing = state.get(Properties.HORIZONTAL_FACING);
-            BlockPos wallPos = pos.offset(facing.getOpposite());
-            BlockState wallState = MeteorClient.mc.world.getBlockState(wallPos);
+            Direction facing = state.getValue(BlockStateProperties.HORIZONTAL_FACING);
+            BlockPos wallPos = pos.relative(facing.getOpposite());
+            BlockState wallState = MeteorClient.mc.level.getBlockState(wallPos);
             if (wallState.isAir() || !wallState.getFluidState().isEmpty()) {
                 return false;
             }
@@ -227,9 +227,9 @@ public class HeBlockUtils {
             }
             return false;
         }
-        BlockPos downPos = pos.down();
-        BlockState downState = MeteorClient.mc.world.getBlockState(downPos);
-        boolean supported = !downState.isAir() && Block.sideCoversSmallSquare(MeteorClient.mc.world, downPos, Direction.UP);
+        BlockPos downPos = pos.below();
+        BlockState downState = MeteorClient.mc.level.getBlockState(downPos);
+        boolean supported = !downState.isAir() && Block.canSupportCenter(MeteorClient.mc.level, downPos, Direction.UP);
         if (supported && hasLineOfSight(downPos, Direction.UP)) {
             return clickBlock(downPos, Direction.UP);
         }
@@ -237,18 +237,18 @@ public class HeBlockUtils {
     }
 
     public static boolean placeHopper(BlockPos pos, BlockState state) {
-        Vec3d hitPos = getHopperClickPoint(pos, state);
+        Vec3 hitPos = getHopperClickPoint(pos, state);
         if (hitPos == null) {
             return false;
         }
-        Direction facing = state.get(Properties.HOPPER_FACING);
-        return clickBlock(pos.offset(facing), facing.getOpposite(), hitPos);
+        Direction facing = state.getValue(BlockStateProperties.FACING_HOPPER);
+        return clickBlock(pos.relative(facing), facing.getOpposite(), hitPos);
     }
 
-    public static Vec3d getHopperClickPoint(BlockPos pos, BlockState state) {
-        Direction facing = state.get(Properties.HOPPER_FACING);
-        BlockPos targetPos = pos.offset(facing);
-        BlockState targetState = MeteorClient.mc.world.getBlockState(targetPos);
+    public static Vec3 getHopperClickPoint(BlockPos pos, BlockState state) {
+        Direction facing = state.getValue(BlockStateProperties.FACING_HOPPER);
+        BlockPos targetPos = pos.relative(facing);
+        BlockState targetState = MeteorClient.mc.level.getBlockState(targetPos);
         if (targetState.isAir() || !targetState.getFluidState().isEmpty()) {
             return null;
         }
@@ -257,23 +257,23 @@ public class HeBlockUtils {
     }
 
     public static Direction getSlabPlaceDirection(BlockPos pos, boolean isTopHalf) {
-        Set<Direction> visibleSides = getVisibleDirections(MeteorClient.mc.player.getEyePos(), pos.toCenterPos());
+        Set<Direction> visibleSides = getVisibleDirections(MeteorClient.mc.player.getEyePosition(), pos.getCenter());
         if (visibleSides.remove(Direction.DOWN) && isTopHalf) {
-            BlockState state = MeteorClient.mc.world.getBlockState(pos.up());
+            BlockState state = MeteorClient.mc.level.getBlockState(pos.above());
             if (isSolid(state)) {
                 return Direction.DOWN;
             }
         }
 
         if (visibleSides.remove(Direction.UP) && !isTopHalf) {
-            BlockState state = MeteorClient.mc.world.getBlockState(pos.down());
+            BlockState state = MeteorClient.mc.level.getBlockState(pos.below());
             if (isSolid(state)) {
                 return Direction.UP;
             }
         }
 
         for (Direction direction : visibleSides) {
-            BlockState neighborState = MeteorClient.mc.world.getBlockState(pos.offset(direction.getOpposite()));
+            BlockState neighborState = MeteorClient.mc.level.getBlockState(pos.relative(direction.getOpposite()));
             if (!isSolid(neighborState)) {
                 continue;
             }
@@ -282,7 +282,7 @@ public class HeBlockUtils {
                 return direction;
             }
 
-            SlabType slabType = neighborState.get(Properties.SLAB_TYPE);
+            SlabType slabType = neighborState.getValue(BlockStateProperties.SLAB_TYPE);
             if (slabType == SlabType.DOUBLE || slabType == SlabType.BOTTOM && !isTopHalf || slabType == SlabType.TOP && isTopHalf) {
                 return direction;
             }
@@ -300,16 +300,16 @@ public class HeBlockUtils {
     }
 
     public static boolean isAboveClear(BlockPos pos) {
-        BlockPos upPos = pos.up();
-        return MeteorClient.mc.world.getBlockState(upPos).getCollisionShape(MeteorClient.mc.world, upPos).isEmpty();
+        BlockPos upPos = pos.above();
+        return MeteorClient.mc.level.getBlockState(upPos).getCollisionShape(MeteorClient.mc.level, upPos).isEmpty();
     }
 
     public static boolean isReplaceable(BlockState state, BlockPos pos) {
-        return state.getCollisionShape(MeteorClient.mc.world, pos).isEmpty() && state.getFluidState().isEmpty();
+        return state.getCollisionShape(MeteorClient.mc.level, pos).isEmpty() && state.getFluidState().isEmpty();
     }
 
     public static boolean isRail(BlockState state) {
-        return state.isIn(BlockTags.RAILS);
+        return state.is(BlockTags.RAILS);
     }
 
     public static boolean isTorch(Block block) {
@@ -326,14 +326,14 @@ public class HeBlockUtils {
     }
 
     public static List<BlockPos> listPosInSphere(int range, BlockPos pos) {
-        Vec3d center = pos.toCenterPos();
+        Vec3 center = pos.getCenter();
         List<BlockPos> posList = new ArrayList<>();
 
         for (int x = pos.getX() - range; x < pos.getX() + range; x++) {
             for (int z = pos.getZ() - range; z < pos.getZ() + range; z++) {
                 for (int y = pos.getY() - range; y < pos.getY() + range; y++) {
                     BlockPos curPos = new BlockPos(x, y, z);
-                    if (!(curPos.toCenterPos().distanceTo(center) > range) && !posList.contains(curPos)) {
+                    if (!(curPos.getCenter().distanceTo(center) > range) && !posList.contains(curPos)) {
                         posList.add(curPos);
                     }
                 }
@@ -359,27 +359,27 @@ public class HeBlockUtils {
     }
 
     public static Direction getBlockFacingDirection(BlockState state) {
-        if (state.contains(Properties.FACING)) {
-            return state.get(Properties.FACING);
-        } else if (state.contains(Properties.HORIZONTAL_FACING)) {
-            return state.get(Properties.HORIZONTAL_FACING);
-        } else if (state.contains(Properties.AXIS)) {
-            Axis axis = state.get(Properties.AXIS);
-            return Direction.from(axis, AxisDirection.POSITIVE);
+        if (state.hasProperty(BlockStateProperties.FACING)) {
+            return state.getValue(BlockStateProperties.FACING);
+        } else if (state.hasProperty(BlockStateProperties.HORIZONTAL_FACING)) {
+            return state.getValue(BlockStateProperties.HORIZONTAL_FACING);
+        } else if (state.hasProperty(BlockStateProperties.AXIS)) {
+            Direction.Axis axis = state.getValue(BlockStateProperties.AXIS);
+            return Direction.fromAxisAndDirection(axis, Direction.AxisDirection.POSITIVE);
         } else {
             return null;
         }
     }
 
-    public static Vec3d getFaceCenter(BlockPos pos, Direction direction) {
-        Box bounds = MeteorClient.mc.world.getBlockState(pos).getOutlineShape(MeteorClient.mc.world, pos).getBoundingBox();
+    public static Vec3 getFaceCenter(BlockPos pos, Direction direction) {
+        AABB bounds = MeteorClient.mc.level.getBlockState(pos).getShape(MeteorClient.mc.level, pos).bounds();
         double x = pos.getX() + bounds.minX + (bounds.maxX - bounds.minX) * 0.5;
         double y = pos.getY() + bounds.minY + (bounds.maxY - bounds.minY) * 0.5;
         double z = pos.getZ() + bounds.minZ + (bounds.maxZ - bounds.minZ) * 0.5;
-        return new Vec3d(
-            x + direction.getOffsetX() * (bounds.maxX - bounds.minX) * 0.5,
-            y + direction.getOffsetY() * (bounds.maxY - bounds.minY) * 0.5,
-            z + direction.getOffsetZ() * (bounds.maxZ - bounds.minZ) * 0.5
+        return new Vec3(
+            x + direction.getStepX() * (bounds.maxX - bounds.minX) * 0.5,
+            y + direction.getStepY() * (bounds.maxY - bounds.minY) * 0.5,
+            z + direction.getStepZ() * (bounds.maxZ - bounds.minZ) * 0.5
         );
     }
 
@@ -397,21 +397,21 @@ public class HeBlockUtils {
     }
 
     public static boolean canStand(BlockPos pos) {
-        return MeteorClient.mc.world.getBlockState(pos).isAir() && MeteorClient.mc.world.getBlockState(pos.up()).isAir();
+        return MeteorClient.mc.level.getBlockState(pos).isAir() && MeteorClient.mc.level.getBlockState(pos.above()).isAir();
     }
 
     public static Block getBlock(BlockPos pos) {
-        return MeteorClient.mc.world.getBlockState(pos).getBlock();
+        return MeteorClient.mc.level.getBlockState(pos).getBlock();
     }
 
     public static Direction getClickSide(BlockPos pos) {
-        Set<Direction> visibleSides = getVisibleDirections(MeteorClient.mc.player.getEyePos(), pos.toCenterPos());
+        Set<Direction> visibleSides = getVisibleDirections(MeteorClient.mc.player.getEyePosition(), pos.getCenter());
 
         for (Direction direction : Direction.values()) {
-            BlockState state = MeteorClient.mc.world.getBlockState(pos.offset(direction));
+            BlockState state = MeteorClient.mc.level.getBlockState(pos.relative(direction));
             if (!state.isAir()) {
                 Block block = state.getBlock();
-                if (!(block instanceof FluidBlock) && (!isInteractableBlock(block) || isSneaking()) && visibleSides.contains(direction.getOpposite())) {
+                if (!(block instanceof LiquidBlock) && (!isInteractableBlock(block) || isSneaking()) && visibleSides.contains(direction.getOpposite())) {
                     return direction.getOpposite();
                 }
             }
@@ -420,7 +420,7 @@ public class HeBlockUtils {
         return null;
     }
 
-    public static Set<Direction> getVisibleDirections(Vec3d from, Vec3d to) {
+    public static Set<Direction> getVisibleDirections(Vec3 from, Vec3 to) {
         return getVisibleDirections(from.x, from.y, from.z, to.x, to.y, to.z);
     }
 
@@ -462,17 +462,17 @@ public class HeBlockUtils {
     public static Direction getPlaceSide(BlockPos pos, double maxDistance, double unused) {
         double nearestDistance = 2.147483647E9;
         Direction bestSide = null;
-        Vec3d eyePos = MeteorClient.mc.player.getEyePos();
-        Set<Direction> visibleSides = getVisibleDirections(eyePos, pos.toCenterPos());
+        Vec3 eyePos = MeteorClient.mc.player.getEyePosition();
+        Set<Direction> visibleSides = getVisibleDirections(eyePos, pos.getCenter());
 
         for (Direction direction : Direction.values()) {
             if (visibleSides.contains(direction.getOpposite())) {
-                BlockPos neighborPos = pos.offset(direction);
+                BlockPos neighborPos = pos.relative(direction);
                 if (isClickable(neighborPos) && !isReplaceable(neighborPos)) {
-                    Vec3d clickPoint = getClickPoint(neighborPos, direction.getOpposite());
+                    Vec3 clickPoint = getClickPoint(neighborPos, direction.getOpposite());
                     if (hasLineOfSight(clickPoint, direction.getOpposite())) {
-                        double distance = eyePos.squaredDistanceTo(clickPoint);
-                        if (!(MathHelper.sqrt((float)distance) > maxDistance) && distance < nearestDistance) {
+                        double distance = eyePos.distanceToSqr(clickPoint);
+                        if (!(Mth.sqrt((float)distance) > maxDistance) && distance < nearestDistance) {
                             bestSide = direction;
                             nearestDistance = distance;
                         }
@@ -498,11 +498,11 @@ public class HeBlockUtils {
     }
 
     public static boolean isContainer(BlockPos pos) {
-        if (!MeteorClient.mc.world.isPosLoaded(pos)) {
+        if (!MeteorClient.mc.level.isLoaded(pos)) {
             return true;
         }
-        BlockEntity blockEntity = MeteorClient.mc.world.getBlockEntity(pos);
-        return blockEntity instanceof Inventory;
+        BlockEntity blockEntity = MeteorClient.mc.level.getBlockEntity(pos);
+        return blockEntity instanceof Container;
     }
 
     public static boolean isInteractableBlock(Block block) {
@@ -518,7 +518,7 @@ public class HeBlockUtils {
             || block instanceof ShulkerBoxBlock
             || block instanceof BarrelBlock
             || block instanceof BedBlock
-            || block instanceof TrapdoorBlock;
+            || block instanceof TrapDoorBlock;
     }
 
     public static boolean isObserverOrHopper(Block block) {
@@ -526,18 +526,18 @@ public class HeBlockUtils {
     }
 
     private static Direction findClickSide(BlockPos pos) {
-        Vec3d eyePos = MeteorClient.mc.player.getEyePos();
-        Set<Direction> visibleSides = getVisibleDirections(eyePos, pos.toCenterPos());
+        Vec3 eyePos = MeteorClient.mc.player.getEyePosition();
+        Set<Direction> visibleSides = getVisibleDirections(eyePos, pos.getCenter());
         Direction airSide = null;
         double airDistance = Double.MAX_VALUE;
         Direction blockSide = null;
         double blockDistance = Double.MAX_VALUE;
 
         for (Direction direction : visibleSides) {
-            BlockPos neighborPos = pos.offset(direction);
-            BlockState neighborState = MeteorClient.mc.world.getBlockState(neighborPos);
-            Vec3d faceCenter = pos.toCenterPos().add(direction.getOffsetX() * 0.5, direction.getOffsetY() * 0.5, direction.getOffsetZ() * 0.5);
-            double distance = eyePos.squaredDistanceTo(faceCenter);
+            BlockPos neighborPos = pos.relative(direction);
+            BlockState neighborState = MeteorClient.mc.level.getBlockState(neighborPos);
+            Vec3 faceCenter = pos.getCenter().add(direction.getStepX() * 0.5, direction.getStepY() * 0.5, direction.getStepZ() * 0.5);
+            double distance = eyePos.distanceToSqr(faceCenter);
             if (neighborState.isAir()) {
                 if (distance < airDistance) {
                     airDistance = distance;
@@ -552,15 +552,15 @@ public class HeBlockUtils {
         return airSide != null ? airSide : blockSide;
     }
 
-    private static boolean clickBlockWithOffset(BlockPos pos, Direction side, Vec3d offset) {
-        return clickBlock(pos, side, pos.toCenterPos().add(offset));
+    private static boolean clickBlockWithOffset(BlockPos pos, Direction side, Vec3 offset) {
+        return clickBlock(pos, side, pos.getCenter().add(offset));
     }
 
-    private static boolean clickBlock(BlockPos pos, Direction side, Vec3d hitPos) {
-        float yaw = MeteorClient.mc.player.getYaw();
-        float pitch = MeteorClient.mc.player.getPitch();
+    private static boolean clickBlock(BlockPos pos, Direction side, Vec3 hitPos) {
+        float yaw = MeteorClient.mc.player.getYRot();
+        float pitch = MeteorClient.mc.player.getXRot();
         HeRotation rotation = HeRotationUtils.getRotation(hitPos);
-        HeRotationUtils.rotateSilent(rotation);
+        HeRotationUtils.rotateSilent(rotation.getYaw(), rotation.getPitch());
         BlockHitResult result = new BlockHitResult(hitPos, side, pos, false);
         boolean clicked = interact(result);
         HeRotationUtils.rotateSilent(yaw, pitch);
@@ -568,25 +568,25 @@ public class HeBlockUtils {
     }
 
     private static boolean interact(BlockHitResult result) {
-        BlockState state = MeteorClient.mc.world.getBlockState(result.getBlockPos());
+        BlockState state = MeteorClient.mc.level.getBlockState(result.getBlockPos());
         if (isInteractableBlock(state.getBlock()) && !isSneaking()) {
             return false;
         }
-        ActionResult actionResult = MeteorClient.mc.interactionManager.interactBlock(MeteorClient.mc.player, Hand.MAIN_HAND, result);
-        if (actionResult.isAccepted()) {
-            MeteorClient.mc.player.swingHand(Hand.MAIN_HAND);
+        InteractionResult actionResult = MeteorClient.mc.gameMode.useItemOn(MeteorClient.mc.player, InteractionHand.MAIN_HAND, result);
+        if (actionResult.consumesAction()) {
+            MeteorClient.mc.player.swing(InteractionHand.MAIN_HAND);
         }
-        return actionResult.isAccepted();
+        return actionResult.consumesAction();
     }
 
-    private static boolean placeBlock(BlockPos pos, Direction clickSide, Direction faceDirection, Vec3d offset) {
-        Vec3d clickPoint = pos.toCenterPos().add(new Vec3d(clickSide.getUnitVector()).multiply(0.5)).add(offset);
-        Vec3d visiblePoint = findVisiblePoint(clickPoint, clickSide, true);
+    private static boolean placeBlock(BlockPos pos, Direction clickSide, Direction faceDirection, Vec3 offset) {
+        Vec3 clickPoint = pos.getCenter().add(clickSide.getUnitVec3().scale(0.5)).add(offset);
+        Vec3 visiblePoint = findVisiblePoint(clickPoint, clickSide, true);
         if (visiblePoint == null) {
             return false;
         }
         HeRotation rotation = HeRotationUtils.getRotation(visiblePoint);
-        HeRotationUtils.rotateSilent(rotation);
+        HeRotationUtils.rotateSilent(rotation.getYaw(), rotation.getPitch());
         float yaw = getDirectionYaw(faceDirection);
         float pitch = faceDirection == Direction.UP ? -90.0F : (faceDirection == Direction.DOWN ? 90.0F : 5.0F);
         HeRotationUtils.rotateSilent(yaw, pitch);
@@ -596,54 +596,54 @@ public class HeBlockUtils {
 
     private static boolean isNonFullCube(BlockState state, BlockPos pos) {
         if (!state.isAir() && state.getFluidState().isEmpty()) {
-            VoxelShape shape = state.getOutlineShape(MeteorClient.mc.world, pos);
-            return shape.isEmpty() ? false : !Block.isShapeFullCube(shape);
+            VoxelShape shape = state.getShape(MeteorClient.mc.level, pos);
+            return shape.isEmpty() ? false : !Block.isShapeFullBlock(shape);
         }
         return false;
     }
 
-    private static Vec3d getClickPoint(BlockPos pos, Direction side) {
-        VoxelShape shape = MeteorClient.mc.world.getBlockState(pos).getOutlineShape(MeteorClient.mc.world, pos);
+    private static Vec3 getClickPoint(BlockPos pos, Direction side) {
+        VoxelShape shape = MeteorClient.mc.level.getBlockState(pos).getShape(MeteorClient.mc.level, pos);
         if (shape.isEmpty()) {
-            return new Vec3d(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5);
+            return new Vec3(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5);
         }
-        Box bounds = shape.getBoundingBox();
+        AABB bounds = shape.bounds();
         double halfWidth = (bounds.maxX - bounds.minX) * 0.5;
         double halfHeight = (bounds.maxY - bounds.minY) * 0.5;
         double halfDepth = (bounds.maxZ - bounds.minZ) * 0.5;
         double x = pos.getX() + bounds.minX + halfWidth;
         double y = pos.getY() + bounds.minY + halfHeight;
         double z = pos.getZ() + bounds.minZ + halfDepth;
-        return new Vec3d(x + side.getOffsetX() * halfWidth, y + side.getOffsetY() * halfHeight, z + side.getOffsetZ() * halfDepth);
+        return new Vec3(x + side.getStepX() * halfWidth, y + side.getStepY() * halfHeight, z + side.getStepZ() * halfDepth);
     }
 
-    private static boolean hasLineOfSight(Vec3d from, Vec3d to) {
-        BlockHitResult result = MeteorClient.mc.world.raycast(new RaycastContext(from, to, ShapeType.COLLIDER, FluidHandling.NONE, MeteorClient.mc.player));
+    private static boolean hasLineOfSight(Vec3 from, Vec3 to) {
+        BlockHitResult result = MeteorClient.mc.level.clip(new ClipContext(from, to, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, MeteorClient.mc.player));
         return result == null || result.getType() == Type.MISS;
     }
 
-    private static Vec3d findVisiblePoint(Vec3d target, Direction side, boolean includeYOffset) {
-        Vec3d eyePos = MeteorClient.mc.player.getEyePos();
+    private static Vec3 findVisiblePoint(Vec3 target, Direction side, boolean includeYOffset) {
+        Vec3 eyePos = MeteorClient.mc.player.getEyePosition();
         if (hasLineOfSight(eyePos, target)) {
             return target;
         }
-        double xOffset = side.getAxis() == Axis.X ? 0.0 : 0.25;
-        double yOffset = side.getAxis() == Axis.Y ? 0.0 : 0.25;
-        double zOffset = side.getAxis() == Axis.Z ? 0.0 : 0.25;
+        double xOffset = side.getAxis() == Direction.Axis.X ? 0.0 : 0.25;
+        double yOffset = side.getAxis() == Direction.Axis.Y ? 0.0 : 0.25;
+        double zOffset = side.getAxis() == Direction.Axis.Z ? 0.0 : 0.25;
         if (!includeYOffset) {
             yOffset = 0.0;
         }
 
-        Vec3d visiblePoint = null;
+        Vec3 visiblePoint = null;
         double nearestDistance = Double.MAX_VALUE;
 
         for (double offsetX : new double[]{-xOffset, 0.0, xOffset}) {
             for (double offsetY : new double[]{-yOffset, 0.0, yOffset}) {
                 for (double offsetZ : new double[]{-zOffset, 0.0, zOffset}) {
                     if (offsetX != 0.0 || offsetY != 0.0 || offsetZ != 0.0) {
-                        Vec3d candidate = target.add(offsetX, offsetY, offsetZ);
+                        Vec3 candidate = target.add(offsetX, offsetY, offsetZ);
                         if (hasLineOfSight(eyePos, candidate)) {
-                            double distance = eyePos.squaredDistanceTo(candidate);
+                            double distance = eyePos.distanceToSqr(candidate);
                             if (distance < nearestDistance) {
                                 nearestDistance = distance;
                                 visiblePoint = candidate;

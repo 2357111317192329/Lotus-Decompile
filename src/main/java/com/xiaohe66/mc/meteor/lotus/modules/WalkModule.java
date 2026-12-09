@@ -11,7 +11,7 @@ import baritone.api.event.events.PathEvent;
 import baritone.api.event.listener.AbstractGameEventListener;
 import baritone.api.pathing.goals.GoalNear;
 import baritone.api.process.ICustomGoalProcess;
-import net.minecraft.util.math.BlockPos;
+import net.minecraft.core.BlockPos;
 
 public class WalkModule extends StepModule implements AbstractGameEventListener {
     protected static final IBaritone baritone = BaritoneAPI.getProvider().getPrimaryBaritone();
@@ -52,7 +52,7 @@ public class WalkModule extends StepModule implements AbstractGameEventListener 
     }
 
     protected void gotoTargetIfNeed(BlockPos targetPos, int range, Step walkingNext, String gotoTargetMsg) {
-        double distance = this.mc.player.getEntityPos().distanceTo(targetPos.toCenterPos());
+        double distance = this.mc.player.position().distanceTo(targetPos.getCenter());
         if (distance > 1000.0) {
             this.warning("移动距离超过1000格, 功能关闭");
             this.toggle();

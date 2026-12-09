@@ -45,29 +45,28 @@ import meteordevelopment.meteorclient.utils.render.color.Color;
 import meteordevelopment.meteorclient.utils.render.color.SettingColor;
 import meteordevelopment.meteorclient.utils.world.ChunkIterator;
 import meteordevelopment.orbit.EventHandler;
-import net.minecraft.block.Block;
-import net.minecraft.block.BlockState;
-import net.minecraft.block.Blocks;
-import net.minecraft.block.entity.BlockEntity;
-import net.minecraft.block.entity.MobSpawnerBlockEntity;
-import net.minecraft.block.entity.TrialSpawnerBlockEntity;
-import net.minecraft.block.enums.TrialSpawnerState;
-import net.minecraft.block.spawner.MobSpawnerEntry;
-import net.minecraft.block.spawner.MobSpawnerLogic;
-import net.minecraft.client.gui.screen.DisconnectedScreen;
-import net.minecraft.client.gui.screen.world.LevelLoadingScreen;
-import net.minecraft.entity.EntityType;
-import net.minecraft.entity.vehicle.ChestMinecartEntity;
-import net.minecraft.nbt.NbtCompound;
-import net.minecraft.nbt.NbtElement;
-import net.minecraft.registry.Registries;
-import net.minecraft.util.Identifier;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Box;
-import net.minecraft.world.World;
-import net.minecraft.world.chunk.ChunkSection;
-import net.minecraft.world.chunk.Palette;
-import net.minecraft.world.chunk.WorldChunk;
+import net.minecraft.client.gui.screens.DisconnectedScreen;
+import net.minecraft.client.gui.screens.LevelLoadingScreen;
+import net.minecraft.core.BlockPos;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.Tag;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.vehicle.minecart.MinecartChest;
+import net.minecraft.world.level.BaseSpawner;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.SpawnData;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.entity.SpawnerBlockEntity;
+import net.minecraft.world.level.block.entity.TrialSpawnerBlockEntity;
+import net.minecraft.world.level.block.entity.trialspawner.TrialSpawnerState;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.chunk.LevelChunk;
+import net.minecraft.world.level.chunk.LevelChunkSection;
+import net.minecraft.world.level.chunk.Palette;
+import net.minecraft.world.phys.AABB;
 
 public class ActivatedSpawnerDetector extends Module {
     private final SettingGroup sgGeneral = this.settings.getDefaultGroup();
@@ -291,6 +290,7 @@ public class ActivatedSpawnerDetector extends Module {
         super(Const.CATEGORY, "H刷怪笼激活检测", "检测曾被玩家接近过的刷怪笼，可用于寻找地牢、废弃矿井等地方的玩家藏匿点。");
     }
 
+    @Override
     public void onActivate() {
         this.clearAll();
         this.loadRecords();
@@ -298,12 +298,12 @@ public class ActivatedSpawnerDetector extends Module {
 
     @EventHandler
     private void onPreTick(TickEvent.Pre event) {
-        if (this.mc.world != null && this.mc.player != null) {
-            Set<WorldChunk> chunks = this.getChunks();
+        if (this.mc.level != null && this.mc.player != null) {
+            Set<LevelChunk> chunks = this.getChunks();
 
-            for (WorldChunk chunk : chunks) {
+            for (LevelChunk chunk : chunks) {
                 for (BlockEntity blockEntity : new ArrayList<>(chunk.getBlockEntities().values())) {
-                    if (blockEntity instanceof MobSpawnerBlockEntity spawnerBlockEntity) {
+                    if (blockEntity instanceof SpawnerBlockEntity spawnerBlockEntity) {
                         this.checkSpawner(chunk, spawnerBlockEntity);
                     } else if (blockEntity instanceof TrialSpawnerBlockEntity trialSpawnerBlockEntity) {
                         this.checkTrialSpawner(trialSpawnerBlockEntity);
@@ -321,22 +321,21 @@ public class ActivatedSpawnerDetector extends Module {
         }
     }
 
-    private EntityType<?> getEntityType(MobSpawnerLogic spawner) {
-        MobSpawnerEntry spawnEntry = spawner.spawnEntry;
+    private EntityType<?> getEntityType(BaseSpawner spawner) {
+        SpawnData spawnEntry = spawner.nextSpawnData;
         if (spawnEntry == null) {
             return null;
         } else {
-            NbtCompound nbt = spawnEntry.getNbt();
-            NbtElement idElement = nbt == null ? null : nbt.get("id");
-            return idElement == null
-                ? null
-                : idElement.asString().map(Identifier::tryParse).<EntityType<?>>flatMap(Registries.ENTITY_TYPE::getOptionalValue).orElse(null);
+            CompoundTag nbt = spawnEntry.getEntityToSpawn();
+            Tag idElement = nbt == null ? null : nbt.get("id");
+            String id = idElement == null ? null : idElement.asString().orElse(null);
+            return id == null ? null : EntityType.byString(id).orElse(null);
         }
     }
 
     private String getStructureName(SpawnerType spawnerType, EntityType<?> entityType, BlockPos pos) {
         return switch (spawnerType) {
-            case DUNGEON -> entityType == EntityType.SPIDER && this.mc.world.getBlockState(pos.down()).isOf(Blocks.BIRCH_PLANKS) && this.mansionEnabled.get()
+            case DUNGEON -> entityType == EntityType.SPIDER && this.mc.level.getBlockState(pos.below()).getBlock() == Blocks.BIRCH_PLANKS && this.mansionEnabled.get()
                 ? "林地府邸"
                 : (this.dungeonEnabled.get() ? spawnerType.getDisplayName() : null);
             case ABANDONED_MINESHAFT -> this.mineshaftEnabled.get() ? spawnerType.getDisplayName() : "";
@@ -347,12 +346,12 @@ public class ActivatedSpawnerDetector extends Module {
         };
     }
 
-    private Set<WorldChunk> getChunks() {
-        HashSet<WorldChunk> chunks = new HashSet<>();
+    private Set<LevelChunk> getChunks() {
+        HashSet<LevelChunk> chunks = new HashSet<>();
         ChunkIterator iterator = new ChunkIterator(false);
 
         while (iterator.hasNext()) {
-            if (iterator.next() instanceof WorldChunk chunk) {
+            if (iterator.next() instanceof LevelChunk chunk) {
                 chunks.add(chunk);
             }
         }
@@ -364,10 +363,10 @@ public class ActivatedSpawnerDetector extends Module {
         return this.detectedSpawners.contains(pos) || this.trialSpawners.contains(pos) || this.disabledSpawners.contains(pos) || this.noStorageSpawners.contains(pos);
     }
 
-    private void checkSpawner(WorldChunk chunk, MobSpawnerBlockEntity blockEntity) {
-        BlockPos pos = blockEntity.getPos();
+    private void checkSpawner(LevelChunk chunk, SpawnerBlockEntity blockEntity) {
+        BlockPos pos = blockEntity.getBlockPos();
         if (!this.isDetected(pos)) {
-            MobSpawnerLogic spawner = blockEntity.getLogic();
+            BaseSpawner spawner = blockEntity.getSpawner();
             EntityType<?> entityType = this.getEntityType(spawner);
             SpawnerType spawnerType = entityType == null ? null : ENTITY_TYPE_MAP.getOrDefault(entityType, SpawnerType.SPAWNER);
             boolean reported = false;
@@ -382,7 +381,7 @@ public class ActivatedSpawnerDetector extends Module {
 
                 this.airDisturbanceSet.add(pos);
             } else if (spawner.spawnDelay != 20) {
-                if (this.mc.world.getRegistryKey() == World.NETHER && spawner.spawnDelay == 0) {
+                if (this.mc.level.dimension() == Level.NETHER && spawner.spawnDelay == 0) {
                     return;
                 }
 
@@ -397,9 +396,9 @@ public class ActivatedSpawnerDetector extends Module {
 
     private void checkTrialSpawner(TrialSpawnerBlockEntity blockEntity) {
         if (this.trialSpawnerDetection.get()) {
-            BlockPos pos = blockEntity.getPos();
+            BlockPos pos = blockEntity.getBlockPos();
             if (!this.isDetected(pos)) {
-                if (blockEntity.getSpawnerState() != TrialSpawnerState.WAITING_FOR_PLAYERS) {
+                if (blockEntity.getState() != TrialSpawnerState.WAITING_FOR_PLAYERS) {
                     if (this.chatFeedback.get()) {
                         if (this.showCoordinates.get()) {
                             this.info("§cASD§r | 检测到激活的§c试炼§r刷怪笼！坐标: " + pos.toShortString());
@@ -471,8 +470,8 @@ public class ActivatedSpawnerDetector extends Module {
     private void torchScan(BlockPos pos) {
         int distance = this.torchScanDistance.get();
 
-        for (BlockPos blockPos : BlockPos.iterate(pos.add(-distance, -distance, -distance), pos.add(distance, distance, distance))) {
-            if (LIGHT_BLOCKS.contains(this.mc.world.getBlockState(blockPos).getBlock())) {
+        for (BlockPos blockPos : BlockPos.betweenClosed(pos.offset(-distance, -distance, -distance), pos.offset(distance, distance, distance))) {
+            if (LIGHT_BLOCKS.contains(this.mc.level.getBlockState(blockPos).getBlock())) {
                 this.disabledSpawners.add(pos);
                 if (this.chatFeedback.get()) {
                     this.warning("该刷怪笼附近有火把或其他发光方块！");
@@ -486,11 +485,11 @@ public class ActivatedSpawnerDetector extends Module {
     private boolean hasAirMix(BlockPos pos, OffsetRegion region) {
         boolean hasAir = false;
         boolean hasCaveAir = false;
-        BlockPos min = pos.add(region.minX(), region.minY(), region.minZ());
-        BlockPos max = pos.add(region.maxX(), region.maxY(), region.maxZ());
+        BlockPos min = pos.offset(region.minX(), region.minY(), region.minZ());
+        BlockPos max = pos.offset(region.maxX(), region.maxY(), region.maxZ());
 
-        for (BlockPos blockPos : BlockPos.iterate(min, max)) {
-            Block block = this.mc.world.getBlockState(blockPos).getBlock();
+        for (BlockPos blockPos : BlockPos.betweenClosed(min, max)) {
+            Block block = this.mc.level.getBlockState(blockPos).getBlock();
             if (block == Blocks.AIR) {
                 hasAir = true;
             } else if (block == Blocks.CAVE_AIR) {
@@ -505,14 +504,14 @@ public class ActivatedSpawnerDetector extends Module {
         return false;
     }
 
-    private boolean isAmethystArea(WorldChunk chunk, BlockPos pos) {
+    private boolean isAmethystArea(LevelChunk chunk, BlockPos pos) {
         if (!this.ignoreAmethystGeodes.get()) {
             return false;
-        } else if (!this.chunkHasAmethyst(chunk, Math.min(chunk.getSectionArray().length, 20))) {
+        } else if (!this.chunkHasAmethyst(chunk, Math.min(chunk.getSections().length, 20))) {
             return false;
         } else {
-            for (BlockPos blockPos : BlockPos.iterate(pos.add(-5, -5, -5), pos.add(5, 5, 5))) {
-                if (AMETHYST_BLOCKS.contains(this.mc.world.getBlockState(blockPos).getBlock())) {
+            for (BlockPos blockPos : BlockPos.betweenClosed(pos.offset(-5, -5, -5), pos.offset(5, 5, 5))) {
+                if (AMETHYST_BLOCKS.contains(this.mc.level.getBlockState(blockPos).getBlock())) {
                     return true;
                 }
             }
@@ -521,16 +520,16 @@ public class ActivatedSpawnerDetector extends Module {
         }
     }
 
-    private boolean chunkHasAmethyst(WorldChunk chunk, int sectionCount) {
-        ChunkSection[] sections = chunk.getSectionArray();
+    private boolean chunkHasAmethyst(LevelChunk chunk, int sectionCount) {
+        LevelChunkSection[] sections = chunk.getSections();
 
         for (int i = 0; i < sectionCount; i++) {
-            ChunkSection section = sections[i];
-            if (!section.isEmpty()) {
-                Palette<BlockState> palette = section.getBlockStateContainer().data.palette();
+            LevelChunkSection section = sections[i];
+            if (!section.hasOnlyAir()) {
+                Palette<BlockState> palette = section.getStates().data.palette();
 
                 for (int j = 0; j < palette.getSize(); j++) {
-                    if (AMETHYST_BLOCKS.contains(palette.get(j).getBlock())) {
+                    if (AMETHYST_BLOCKS.contains(palette.valueFor(j).getBlock())) {
                         return true;
                     }
                 }
@@ -541,13 +540,13 @@ public class ActivatedSpawnerDetector extends Module {
     }
 
     private boolean hasStorageNearby(BlockPos pos, int distance) {
-        for (BlockPos blockPos : BlockPos.iterate(pos.add(-distance, -distance, -distance), pos.add(distance, distance, distance))) {
-            if (this.storageBlocks.get().contains(this.mc.world.getBlockState(blockPos).getBlock())) {
+        for (BlockPos blockPos : BlockPos.betweenClosed(pos.offset(-distance, -distance, -distance), pos.offset(distance, distance, distance))) {
+            if (this.storageBlocks.get().contains(this.mc.level.getBlockState(blockPos).getBlock())) {
                 return true;
             }
 
-            Box box = new Box(blockPos);
-            List<ChestMinecartEntity> minecarts = this.mc.world.getEntitiesByClass(ChestMinecartEntity.class, box, value -> true);
+            AABB box = new AABB(blockPos);
+            List<Entity> minecarts = this.mc.level.getEntities((Entity) null, box, value -> value instanceof MinecartChest);
             if (!minecarts.isEmpty()) {
                 return true;
             }
@@ -609,7 +608,7 @@ public class ActivatedSpawnerDetector extends Module {
                 if (this.isInRenderRange(pos)) {
                     boolean shouldRenderRange = this.renderRange.get() && renderRangeBox && (!this.reduceRenderSpam.get() || !this.noStorageSpawners.contains(pos));
                     if (shouldRenderRange) {
-                        Box box = new Box(
+                        AABB box = new AABB(
                             pos.getX() - range, pos.getY() - range, pos.getZ() - range, pos.getX() + range + 1, pos.getY() + range + 1, pos.getZ() + range + 1
                         );
                         event.renderer.box(box.minX, box.minY, box.minZ, box.maxX, box.maxY, box.maxZ, rangeSideColor, rangeLineColor, this.shapeMode.get(), 0);
@@ -618,7 +617,7 @@ public class ActivatedSpawnerDetector extends Module {
                     boolean isDisabled = this.disabledSpawners.contains(pos);
                     Color side = isDisabled ? this.disabledSideColor.get() : sideColor;
                     Color line = isDisabled ? this.disabledLineColor.get() : lineColor;
-                    this.renderBox(event, new Box(pos), side, line);
+                    this.renderBox(event, new AABB(pos), side, line);
                 }
             }
         }
@@ -628,7 +627,7 @@ public class ActivatedSpawnerDetector extends Module {
         }
     }
 
-    private void renderBox(Render3DEvent event, Box box, Color sideColor, Color lineColor) {
+    private void renderBox(Render3DEvent event, AABB box, Color sideColor, Color lineColor) {
         if (this.traceLines.get() && !this.nearestOnly.get()) {
             this.renderLine(event, box, lineColor);
         }
@@ -637,7 +636,7 @@ public class ActivatedSpawnerDetector extends Module {
     }
 
     private void renderNearest(Render3DEvent event, Color sideColor, Color lineColor) {
-        Box box = new Box(
+        AABB box = new AABB(
             this.nearestSpawner.getX(),
             this.nearestSpawner.getY(),
             this.nearestSpawner.getZ(),
@@ -652,12 +651,12 @@ public class ActivatedSpawnerDetector extends Module {
         event.renderer.box(box.minX, box.minY, box.minZ, box.maxX, box.maxY, box.maxZ, sideColor, TRANSPARENT, ShapeMode.Sides, 0);
     }
 
-    private void renderLine(Render3DEvent event, Box box, Color color) {
+    private void renderLine(Render3DEvent event, AABB box, Color color) {
         event.renderer
             .line(RenderUtils.center.x, RenderUtils.center.y, RenderUtils.center.z, box.minX + 0.5, (box.minY + box.maxY) / 2.0, box.minZ + 0.5, color);
     }
 
-    private void cleanUp(Set<WorldChunk> chunks) {
+    private void cleanUp(Set<LevelChunk> chunks) {
         this.airDisturbanceSet.removeIf(pos -> this.isOutOfChunks(pos, chunks));
         this.detectedSpawners.removeIf(pos -> this.isOutOfChunks(pos, chunks));
         this.disabledSpawners.removeIf(pos -> this.isOutOfChunks(pos, chunks));
@@ -665,17 +664,18 @@ public class ActivatedSpawnerDetector extends Module {
         this.noStorageSpawners.removeIf(pos -> this.isOutOfChunks(pos, chunks));
     }
 
-    private boolean isOutOfChunks(BlockPos pos, Set<WorldChunk> chunks) {
-        assert this.mc.world != null;
+    private boolean isOutOfChunks(BlockPos pos, Set<LevelChunk> chunks) {
+        assert this.mc.level != null;
 
-        return !chunks.contains(this.mc.world.getChunk(pos));
+        return !chunks.contains(this.mc.level.getChunk(pos));
     }
 
     private boolean isInRenderRange(BlockPos pos) {
         BlockPos playerPos = new BlockPos(this.mc.player.getBlockX(), pos.getY(), this.mc.player.getBlockZ());
-        return playerPos.isWithinDistance(pos, this.renderDistance.get() * 16);
+        return playerPos.closerThan(pos, this.renderDistance.get() * 16);
     }
 
+    @Override
     public WWidget getWidget(GuiTheme theme) {
         this.recordedPositions.sort(Comparator.comparingInt(pos -> pos.y));
         WVerticalList list = theme.verticalList();
@@ -802,6 +802,7 @@ public class ActivatedSpawnerDetector extends Module {
         return value.replaceAll("[\\\\/:*?\"<>|]", "_");
     }
 
+    @Override
     public void onDeactivate() {
         this.clearAll();
     }

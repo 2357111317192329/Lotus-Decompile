@@ -20,21 +20,21 @@ import meteordevelopment.meteorclient.systems.modules.Module;
 import meteordevelopment.meteorclient.utils.player.FindItemResult;
 import meteordevelopment.meteorclient.utils.player.InvUtils;
 import meteordevelopment.meteorclient.utils.world.BlockUtils;
-import net.minecraft.entity.Entity;
-import net.minecraft.entity.player.PlayerInventory;
-import net.minecraft.entity.projectile.ProjectileUtil;
-import net.minecraft.item.ItemStack;
-import net.minecraft.screen.GenericContainerScreenHandler;
-import net.minecraft.screen.PlayerScreenHandler;
-import net.minecraft.screen.ScreenHandler;
-import net.minecraft.screen.ShulkerBoxScreenHandler;
-import net.minecraft.util.ActionResult;
-import net.minecraft.util.Hand;
-import net.minecraft.util.hit.EntityHitResult;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Direction;
-import net.minecraft.util.math.Vec3d;
-import net.minecraft.util.math.Vec3i;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.Vec3i;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.entity.projectile.ProjectileUtil;
+import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.ChestMenu;
+import net.minecraft.world.inventory.InventoryMenu;
+import net.minecraft.world.inventory.ShulkerBoxMenu;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.phys.EntityHitResult;
+import net.minecraft.world.phys.Vec3;
 
 public abstract class BaseModule extends Module {
     private static final long OPEN_TIMEOUT_MILLIS = 2000L;
@@ -76,17 +76,17 @@ public abstract class BaseModule extends Module {
         return true;
     }
 
-    protected PlayerInventory getPlayerInventory() {
+    protected Inventory getPlayerInventory() {
         return this.mc.player.getInventory();
     }
 
     protected ItemStack getItemStack(int slot) {
-        return this.getPlayerInventory().getStack(slot);
+        return this.getPlayerInventory().getItem(slot);
     }
 
     protected ItemStack getItemStackBySlotId(int slotId) {
-        ScreenHandler screenHandler = this.mc.player.currentScreenHandler;
-        return screenHandler.getSlot(slotId).getStack();
+        AbstractContainerMenu screenHandler = this.mc.player.containerMenu;
+        return screenHandler.getSlot(slotId).getItem();
     }
 
     protected ItemStack findPlayerStack(Predicate<ItemStack> predicate) {
@@ -134,14 +134,14 @@ public abstract class BaseModule extends Module {
     }
 
     protected <T> T findScreenStackByFunction(Function<ItemStack, T> function) {
-        ScreenHandler screenHandler = this.mc.player.currentScreenHandler;
+        AbstractContainerMenu screenHandler = this.mc.player.containerMenu;
         int size = this.getScreenMainSize();
         if (size <= 0) {
             return null;
         }
         for (int i = 0; i < size; i++) {
             this.curScreenSlot = (this.curScreenSlot + 1) % size;
-            ItemStack stack = screenHandler.getSlot(this.curScreenSlot).getStack();
+            ItemStack stack = screenHandler.getSlot(this.curScreenSlot).getItem();
             if (!stack.isEmpty()) {
                 T result = function.apply(stack);
                 if (result != null) {
@@ -165,10 +165,10 @@ public abstract class BaseModule extends Module {
     }
 
     protected boolean hasScreenFull() {
-        ScreenHandler screenHandler = this.mc.player.currentScreenHandler;
+        AbstractContainerMenu screenHandler = this.mc.player.containerMenu;
         int size = this.getScreenMainSize();
         for (int i = 0; i < size; i++) {
-            ItemStack stack = screenHandler.getSlot(i).getStack();
+            ItemStack stack = screenHandler.getSlot(i).getItem();
             if (stack.isEmpty()) {
                 return false;
             }
@@ -176,21 +176,21 @@ public abstract class BaseModule extends Module {
         return true;
     }
 
-    protected void openChest(BlockPos blockPos, Consumer<ScreenHandler> consumer) {
+    protected void openChest(BlockPos blockPos, Consumer<AbstractContainerMenu> consumer) {
         this.openKit(blockPos, null, consumer);
     }
 
-    protected void openKit(BlockPos blockPos, Direction direction, Consumer<ScreenHandler> consumer) {
-        ScreenHandler screenHandler = this.mc.player.currentScreenHandler;
-        if (screenHandler instanceof PlayerScreenHandler || !blockPos.equals(this.lastBlockPos)) {
+    protected void openKit(BlockPos blockPos, Direction direction, Consumer<AbstractContainerMenu> consumer) {
+        AbstractContainerMenu screenHandler = this.mc.player.containerMenu;
+        if (screenHandler instanceof InventoryMenu || !blockPos.equals(this.lastBlockPos)) {
             this.tryRotateAndOpen(blockPos, direction);
-        } else if (!(screenHandler instanceof GenericContainerScreenHandler) && !(screenHandler instanceof ShulkerBoxScreenHandler)) {
+        } else if (!(screenHandler instanceof ChestMenu) && !(screenHandler instanceof ShulkerBoxMenu)) {
             this.openStatus = Steps.IDLE;
             HeInvUtils.closeCurScreen();
             this.warning("打开的容器错误");
             this.setDelay();
         } else {
-            if (screenHandler.getRevision() <= 0) {
+            if (screenHandler.getStateId() <= 0) {
                 if (System.currentTimeMillis() - this.lastOpenTime > OPEN_TIMEOUT_MILLIS) {
                     this.warning("容器内容未同步, 重新打开");
                     this.openStatus = Steps.IDLE;
@@ -211,9 +211,9 @@ public abstract class BaseModule extends Module {
 
     protected void rotateAndOpen(BlockPos blockPos, Direction direction) {
         Direction finalDirection = direction == null ? BlockUtils.getDirection(blockPos) : direction;
-        Vec3i vector = finalDirection.getVector();
+        Vec3i vector = finalDirection.getUnitVec3i();
         double offset = 0.45;
-        Vec3d lookPos = new Vec3d(blockPos.getX() + 0.5 + vector.getX() * offset, blockPos.getY() + 0.5 + vector.getY() * offset, blockPos.getZ() + 0.5 + vector.getZ() * offset);
+        Vec3 lookPos = new Vec3(blockPos.getX() + 0.5 + vector.getX() * offset, blockPos.getY() + 0.5 + vector.getY() * offset, blockPos.getZ() + 0.5 + vector.getZ() * offset);
         HeRotationUtils.rotate(lookPos, () -> HeBlockUtils.open(blockPos, finalDirection, lookPos));
     }
 
@@ -235,7 +235,7 @@ public abstract class BaseModule extends Module {
     }
 
     protected void rotateAndOpenWithOffset(BlockPos blockPos, Direction direction) {
-        Vec3d lookPos;
+        Vec3 lookPos;
         if (direction == Direction.UP) {
             double playerX = this.mc.player.getX();
             double playerZ = this.mc.player.getZ();
@@ -252,27 +252,29 @@ public abstract class BaseModule extends Module {
                 zOffset = playerZ > blockZ ? 0.5 + offset : 0.5 - offset;
             }
             double yPos = blockPos.getY() + 0.95;
-            lookPos = new Vec3d(blockPos.getX() + xOffset, yPos, blockPos.getZ() + zOffset);
+            lookPos = new Vec3(blockPos.getX() + xOffset, yPos, blockPos.getZ() + zOffset);
         } else {
-            Vec3i vector = direction.getVector();
+            Vec3i vector = direction.getUnitVec3i();
             double offset = 0.5;
-            lookPos = new Vec3d(blockPos.getX() + 0.5 + vector.getX() * offset, blockPos.getY() + 0.5 + vector.getY() * offset, blockPos.getZ() + 0.5 + vector.getZ() * offset);
+            lookPos = new Vec3(blockPos.getX() + 0.5 + vector.getX() * offset, blockPos.getY() + 0.5 + vector.getY() * offset, blockPos.getZ() + 0.5 + vector.getZ() * offset);
         }
         HeRotationUtils.rotate(lookPos, () -> HeBlockUtils.open(blockPos, direction, lookPos));
     }
 
     protected void interactEntity(Entity entity) {
-        Vec3d playerPos = this.mc.player.getEntityPos();
-        Vec3d targetPos = entity.getEntityPos();
-        EntityHitResult hitResult = ProjectileUtil.raycast(this.mc.player, playerPos, targetPos, entity.getBoundingBox(), Entity::canHit, playerPos.squaredDistanceTo(targetPos));
+        Vec3 playerPos = this.mc.player.position();
+        Vec3 targetPos = entity.position();
+        EntityHitResult hitResult = ProjectileUtil.getEntityHitResult(this.mc.player, playerPos, targetPos, entity.getBoundingBox(), Entity::isPickable, playerPos.distanceToSqr(targetPos));
         if (hitResult == null) {
-            HeRotationUtils.keepRotation(entity.getEyePos());
-            this.mc.interactionManager.interactEntity(this.mc.player, entity, Hand.MAIN_HAND);
+            HeRotationUtils.keepRotation(entity.getEyePosition());
+            EntityHitResult location = new EntityHitResult(entity, entity.getBoundingBox().getCenter());
+            this.mc.gameMode.interact(this.mc.player, entity, location, InteractionHand.MAIN_HAND);
         } else {
-            HeRotationUtils.keepRotation(entity.getEyePos());
-            ActionResult actionResult = this.mc.interactionManager.interactEntityAtLocation(this.mc.player, entity, hitResult, Hand.MAIN_HAND);
-            if (!actionResult.isAccepted()) {
-                this.mc.interactionManager.interactEntity(this.mc.player, entity, Hand.MAIN_HAND);
+            HeRotationUtils.keepRotation(entity.getEyePosition());
+            InteractionResult actionResult = this.mc.gameMode.interact(this.mc.player, entity, hitResult, InteractionHand.MAIN_HAND);
+            if (!actionResult.consumesAction()) {
+                EntityHitResult location = new EntityHitResult(entity, entity.getBoundingBox().getCenter());
+                this.mc.gameMode.interact(this.mc.player, entity, location, InteractionHand.MAIN_HAND);
             }
         }
     }
@@ -308,19 +310,19 @@ public abstract class BaseModule extends Module {
     }
 
     protected boolean isReady() {
-        return this.mc.player != null && this.mc.world != null;
+        return this.mc.player != null && this.mc.level != null;
     }
 
     protected long mcTime() {
-        return this.mc.world.getTimeOfDay();
+        return this.mc.level.getOverworldClockTime();
     }
 
     protected long mcDay() {
-        return this.mc.world.getTimeOfDay() / 24000L;
+        return this.mc.level.getOverworldClockTime() / 24000L;
     }
 
     protected long mcTimeOfDay() {
-        return this.mc.world.getTimeOfDay() % 24000L;
+        return this.mc.level.getOverworldClockTime() % 24000L;
     }
 
     protected void setDelay() {
@@ -348,9 +350,9 @@ public abstract class BaseModule extends Module {
     }
 
     public int getFirstEmptySlot() {
-        PlayerInventory inventory = this.getPlayerInventory();
+        Inventory inventory = this.getPlayerInventory();
         for (int i = 0; i < 36; i++) {
-            ItemStack stack = inventory.getStack(i);
+            ItemStack stack = inventory.getItem(i);
             if (stack.isEmpty()) {
                 return i;
             }
@@ -360,9 +362,9 @@ public abstract class BaseModule extends Module {
 
     public boolean isContainerFull() {
         int size = this.getScreenMainSize();
-        ScreenHandler screenHandler = this.mc.player.currentScreenHandler;
+        AbstractContainerMenu screenHandler = this.mc.player.containerMenu;
         for (int i = 0; i < size; i++) {
-            ItemStack stack = screenHandler.getSlot(i).getStack();
+            ItemStack stack = screenHandler.getSlot(i).getItem();
             if (stack.isEmpty()) {
                 return false;
             }
@@ -372,9 +374,9 @@ public abstract class BaseModule extends Module {
 
     public boolean isInvFull() {
         int size = this.getPlayerMainSize();
-        PlayerInventory inventory = this.getPlayerInventory();
+        Inventory inventory = this.getPlayerInventory();
         for (int i = 0; i < size; i++) {
-            ItemStack stack = inventory.getStack(i);
+            ItemStack stack = inventory.getItem(i);
             if (stack.isEmpty()) {
                 return false;
             }

@@ -2,18 +2,18 @@ package com.xiaohe66.mc.meteor.lotus.modules.villager;
 
 import java.util.UUID;
 import meteordevelopment.meteorclient.utils.player.ChatUtils;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.entity.passive.VillagerEntity;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Direction;
-import net.minecraft.util.math.Vec3d;
+import net.minecraft.client.Minecraft;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.world.entity.npc.villager.Villager;
+import net.minecraft.world.phys.Vec3;
 
 public class VillagerEntityWarp {
-    private static final MinecraftClient mc = MinecraftClient.getInstance();
+    private static final Minecraft mc = Minecraft.getInstance();
     private final VillagerType villagerType;
     private final UUID uuid;
     private final BlockPos operatePos;
-    private final Vec3d operatePosCenter;
+    private final Vec3 operatePosCenter;
     private final Direction facing;
     private final BlockPos workPos;
     private long lastTradeTime;
@@ -27,7 +27,7 @@ public class VillagerEntityWarp {
         this.villagerType = villagerType;
         this.uuid = uuid;
         this.operatePos = operatePos;
-        this.operatePosCenter = operatePos.toCenterPos();
+        this.operatePosCenter = operatePos.getCenter();
         this.facing = facing;
         this.workPos = workPos;
     }
@@ -36,9 +36,9 @@ public class VillagerEntityWarp {
         return this.uuid;
     }
 
-    public VillagerEntity getVillager() {
+    public Villager getVillager() {
         try {
-            return (VillagerEntity) mc.world.getEntityLookup().get(this.uuid);
+            return (Villager) mc.level.getEntities().get(this.uuid);
         } catch (Exception exception) {
             ChatUtils.error("获取村民状态异常 : " + exception.getMessage());
             exception.printStackTrace();
@@ -54,7 +54,7 @@ public class VillagerEntityWarp {
         return this.operatePos;
     }
 
-    public Vec3d getOperatePosCenter() {
+    public Vec3 getOperatePosCenter() {
         return this.operatePosCenter;
     }
 

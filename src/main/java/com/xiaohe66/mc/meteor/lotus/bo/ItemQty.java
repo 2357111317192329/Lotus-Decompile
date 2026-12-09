@@ -1,7 +1,7 @@
 package com.xiaohe66.mc.meteor.lotus.bo;
 
 import java.util.Objects;
-import net.minecraft.item.ItemStack;
+import net.minecraft.world.item.ItemStack;
 
 public class ItemQty {
     private final ItemBo item;

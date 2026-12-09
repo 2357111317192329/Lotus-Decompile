@@ -4,10 +4,10 @@ import com.xiaohe66.mc.meteor.lotus.modules.MosquitoCoilScan;
 import com.xiaohe66.mc.meteor.lotus.util.HeInvUtils;
 
 import meteordevelopment.meteorclient.utils.player.ChatUtils;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.Items;
-import net.minecraft.util.Hand;
+import net.minecraft.client.Minecraft;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 
 public class Pitch40Controller {
     private static final float INIT_PITCH = 37.72F;
@@ -16,7 +16,7 @@ public class Pitch40Controller {
     private static final float DESCEND_STEP = 5.45F;
     private static final float ASCEND_JITTER = 0.5F;
     private static final float DESCEND_JITTER = 1.0F;
-    private final MinecraftClient mc = MinecraftClient.getInstance();
+    private final Minecraft mc = Minecraft.getInstance();
     private final MosquitoCoilScan scan;
     private float currentPitch = 37.72F;
     private volatile boolean ascending = true;
@@ -56,7 +56,7 @@ public class Pitch40Controller {
             }
             if (this.currentPitch <= -54.77F) {
                 if (this.needClimb) {
-                    if (this.mc.player.getVelocity().y < 1.0) {
+                    if (this.mc.player.getDeltaMovement().y < 1.0) {
                         if (playerY > this.scan.minHeight.get() + this.scan.heightRange.get()) {
                             this.needClimb = false;
                             this.heightLimit = playerY;
@@ -71,7 +71,7 @@ public class Pitch40Controller {
                 }
             }
         }
-        this.mc.player.setPitch(this.currentPitch);
+        this.mc.player.setXRot(this.currentPitch);
     }
 
     public void launchFirework() {
@@ -84,11 +84,11 @@ public class Pitch40Controller {
         }
         ChatUtils.warning("使用烟花拉升高度 : %.1f", this.mc.player.getY());
         this.lastFireworkTime = now;
-        this.mc.interactionManager.interactItem(this.mc.player, Hand.MAIN_HAND);
+        this.mc.gameMode.useItem(this.mc.player, InteractionHand.MAIN_HAND);
     }
 
     private boolean hasFirework() {
-        ItemStack mainHandStack = this.mc.player.getMainHandStack();
+        ItemStack mainHandStack = this.mc.player.getMainHandItem();
         if (mainHandStack.getItem() == Items.FIREWORK_ROCKET) {
             return true;
         }
@@ -103,13 +103,13 @@ public class Pitch40Controller {
 
     private int findFireworkSlot() {
         for (int slot = 0; slot < 9; slot++) {
-            ItemStack stack = this.mc.player.getInventory().getStack(slot);
+            ItemStack stack = this.mc.player.getInventory().getItem(slot);
             if (stack.getItem() == Items.FIREWORK_ROCKET) {
                 return slot;
             }
         }
         for (int slot = 9; slot < 36; slot++) {
-            ItemStack stack = this.mc.player.getInventory().getStack(slot);
+            ItemStack stack = this.mc.player.getInventory().getItem(slot);
             if (stack.getItem() == Items.FIREWORK_ROCKET) {
                 return slot;
             }

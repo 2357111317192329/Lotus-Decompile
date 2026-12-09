@@ -17,8 +17,8 @@ import meteordevelopment.meteorclient.settings.KeybindSetting;
 import meteordevelopment.meteorclient.settings.Setting;
 import meteordevelopment.meteorclient.utils.misc.Keybind;
 import meteordevelopment.orbit.EventHandler;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.world.GameMode;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.GameType;
 
 public class StepModule extends BaseModule {
     protected Step step = Steps.NONE;
@@ -176,8 +176,8 @@ public class StepModule extends BaseModule {
 
     protected void delayStart(Step nextStep) {
         this.stopTask();
-        GameMode gameMode = this.mc.interactionManager.getCurrentGameMode();
-        if (gameMode != GameMode.SPECTATOR && gameMode != GameMode.ADVENTURE) {
+        GameType gameMode = this.mc.gameMode.getPlayerMode();
+        if (gameMode != GameType.SPECTATOR && gameMode != GameType.ADVENTURE) {
             this.delayTask = TaskUtils.run(() -> {
                 this.info("启动");
                 this.step = nextStep;
@@ -196,14 +196,14 @@ public class StepModule extends BaseModule {
     }
 
     protected boolean notInOperationRange(StoragePos pos) {
-        return this.mc.player.getEntityPos().distanceTo(pos.getBtnPos().toCenterPos()) > 1.0;
+        return this.mc.player.position().distanceTo(pos.getBtnPos().getCenter()) > 1.0;
     }
 
     protected boolean isTooFar(BlockPos blockPos, double range) {
-        return this.mc.player.getEntityPos().distanceTo(blockPos.toCenterPos()) > range;
+        return this.mc.player.position().distanceTo(blockPos.getCenter()) > range;
     }
 
     protected boolean isEyeTooFar(BlockPos blockPos, double range) {
-        return this.mc.player.getEyePos().distanceTo(blockPos.toCenterPos()) > range;
+        return this.mc.player.getEyePosition().distanceTo(blockPos.getCenter()) > range;
     }
 }

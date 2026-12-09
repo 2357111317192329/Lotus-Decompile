@@ -1,7 +1,7 @@
 package com.xiaohe66.mc.meteor.lotus.util;
 
 import java.util.Iterator;
-import net.minecraft.item.ItemStack;
+import net.minecraft.world.item.ItemStack;
 
 class ShulkerBoxItemIterator implements Iterator<ItemStack> {
     final ItemStack[] stacks;

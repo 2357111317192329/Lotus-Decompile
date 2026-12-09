@@ -1,13 +1,13 @@
 package com.xiaohe66.mc.meteor.lotus.event;
 
-import net.minecraft.client.font.TextRenderer;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.screen.slot.Slot;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.world.inventory.Slot;
 
 public class HandledScreenRenderEvent extends Event {
     private static final HandledScreenRenderEvent INSTANCE = new HandledScreenRenderEvent();
-    private DrawContext drawContext;
-    private TextRenderer textRenderer;
+    private GuiGraphicsExtractor drawContext;
+    private Font textRenderer;
     private int mouseX;
     private int mouseY;
     private Slot hoveredSlot;
@@ -16,7 +16,7 @@ public class HandledScreenRenderEvent extends Event {
         super(Stage.Post);
     }
 
-    public static HandledScreenRenderEvent get(DrawContext drawContext, TextRenderer textRenderer, int mouseX, int mouseY, Slot hoveredSlot) {
+    public static HandledScreenRenderEvent get(GuiGraphicsExtractor drawContext, Font textRenderer, int mouseX, int mouseY, Slot hoveredSlot) {
         INSTANCE.drawContext = drawContext;
         INSTANCE.textRenderer = textRenderer;
         INSTANCE.mouseX = mouseX;
@@ -25,11 +25,11 @@ public class HandledScreenRenderEvent extends Event {
         return INSTANCE;
     }
 
-    public DrawContext getDrawContext() {
+    public GuiGraphicsExtractor getDrawContext() {
         return this.drawContext;
     }
 
-    public TextRenderer getTextRenderer() {
+    public Font getTextRenderer() {
         return this.textRenderer;
     }
 

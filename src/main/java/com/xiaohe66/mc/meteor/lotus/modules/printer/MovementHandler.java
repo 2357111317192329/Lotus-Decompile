@@ -18,7 +18,7 @@ public class MovementHandler {
         if (keyDirection == MovementDirection.NONE) {
             this.release();
         } else {
-            float playerYaw = MeteorClient.mc.player.getYaw();
+            float playerYaw = MeteorClient.mc.player.getYRot();
             float directionAngle = keyDirection.getAngle();
             float angle = directionAngle + playerYaw;
             float relativeAngle = angle - cameraYaw;
@@ -36,14 +36,14 @@ public class MovementHandler {
     }
 
     private boolean isKeyDown(int keyCode) {
-        return GLFW.glfwGetKey(MeteorClient.mc.getWindow().getHandle(), keyCode) == 1;
+        return GLFW.glfwGetKey(MeteorClient.mc.getWindow().handle(), keyCode) == 1;
     }
 
     void releaseKeys() {
-        MeteorClient.mc.options.forwardKey.setPressed(false);
-        MeteorClient.mc.options.backKey.setPressed(false);
-        MeteorClient.mc.options.leftKey.setPressed(false);
-        MeteorClient.mc.options.rightKey.setPressed(false);
+        MeteorClient.mc.options.keyUp.setDown(false);
+        MeteorClient.mc.options.keyDown.setDown(false);
+        MeteorClient.mc.options.keyLeft.setDown(false);
+        MeteorClient.mc.options.keyRight.setDown(false);
     }
 
     private MovementDirection resolveDirection(boolean forward, boolean back, boolean left, boolean right) {
@@ -70,32 +70,32 @@ public class MovementHandler {
         this.releaseKeys();
         switch (direction) {
             case FORWARD:
-                MeteorClient.mc.options.forwardKey.setPressed(true);
+                MeteorClient.mc.options.keyUp.setDown(true);
                 break;
             case FORWARD_LEFT:
-                MeteorClient.mc.options.forwardKey.setPressed(true);
-                MeteorClient.mc.options.leftKey.setPressed(true);
+                MeteorClient.mc.options.keyUp.setDown(true);
+                MeteorClient.mc.options.keyLeft.setDown(true);
                 break;
             case LEFT:
-                MeteorClient.mc.options.leftKey.setPressed(true);
+                MeteorClient.mc.options.keyLeft.setDown(true);
                 break;
             case BACKWARD_LEFT:
-                MeteorClient.mc.options.backKey.setPressed(true);
-                MeteorClient.mc.options.leftKey.setPressed(true);
+                MeteorClient.mc.options.keyDown.setDown(true);
+                MeteorClient.mc.options.keyLeft.setDown(true);
                 break;
             case BACKWARD:
-                MeteorClient.mc.options.backKey.setPressed(true);
+                MeteorClient.mc.options.keyDown.setDown(true);
                 break;
             case BACKWARD_RIGHT:
-                MeteorClient.mc.options.backKey.setPressed(true);
-                MeteorClient.mc.options.rightKey.setPressed(true);
+                MeteorClient.mc.options.keyDown.setDown(true);
+                MeteorClient.mc.options.keyRight.setDown(true);
                 break;
             case RIGHT:
-                MeteorClient.mc.options.rightKey.setPressed(true);
+                MeteorClient.mc.options.keyRight.setDown(true);
                 break;
             case FORWARD_RIGHT:
-                MeteorClient.mc.options.forwardKey.setPressed(true);
-                MeteorClient.mc.options.rightKey.setPressed(true);
+                MeteorClient.mc.options.keyUp.setDown(true);
+                MeteorClient.mc.options.keyRight.setDown(true);
                 break;
             case NONE:
                 break;

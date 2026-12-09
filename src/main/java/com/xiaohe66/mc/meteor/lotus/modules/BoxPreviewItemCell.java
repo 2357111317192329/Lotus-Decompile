@@ -1,6 +1,6 @@
 package com.xiaohe66.mc.meteor.lotus.modules;
 
-import net.minecraft.item.ItemStack;
+import net.minecraft.world.item.ItemStack;
 
 /**
  * 盒子預覽中的一個物品格：

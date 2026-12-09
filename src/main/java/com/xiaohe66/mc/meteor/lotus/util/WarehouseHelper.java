@@ -10,8 +10,8 @@ import java.util.Set;
 import java.util.stream.Collectors;
 import meteordevelopment.meteorclient.MeteorClient;
 import meteordevelopment.meteorclient.utils.player.ChatUtils;
-import net.minecraft.item.Item;
-import net.minecraft.util.math.Vec3d;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.phys.Vec3;
 
 public class WarehouseHelper {
     private Set<Integer> lockedSlots = Collections.emptySet();
@@ -76,7 +76,7 @@ public class WarehouseHelper {
     }
 
     public ItemBo findNearestUnmapped(Set<ItemBo> itemBos) {
-        Vec3d playerPos = MeteorClient.mc.player.getEntityPos();
+        Vec3 playerPos = MeteorClient.mc.player.position();
         double minDistance = Double.MAX_VALUE;
         ItemBo nearest = null;
 
@@ -84,7 +84,7 @@ public class WarehouseHelper {
             StoragePos pos = this.unmappedPositions.get(itemBo);
 
             if (pos != null) {
-                double distance = playerPos.distanceTo(pos.getBtnPos().toCenterPos());
+                double distance = playerPos.distanceTo(pos.getBtnPos().getCenter());
 
                 if (distance < minDistance) {
                     minDistance = distance;
@@ -97,7 +97,7 @@ public class WarehouseHelper {
     }
 
     public ItemBo findNearestMapped(Set<ItemBo> itemBos) {
-        Vec3d playerPos = MeteorClient.mc.player.getEntityPos();
+        Vec3 playerPos = MeteorClient.mc.player.position();
         double minDistance = Double.MAX_VALUE;
         ItemBo nearest = null;
 
@@ -105,7 +105,7 @@ public class WarehouseHelper {
             StoragePos pos = this.mappedItemPositions.get(itemBo.getItem());
 
             if (pos != null) {
-                double distance = playerPos.distanceTo(pos.getBtnPos().toCenterPos());
+                double distance = playerPos.distanceTo(pos.getBtnPos().getCenter());
 
                 if (distance < minDistance) {
                     minDistance = distance;

@@ -1,6 +1,6 @@
 package com.xiaohe66.mc.meteor.lotus.modules.redstone;
 
-import net.minecraft.util.math.BlockPos;
+import net.minecraft.core.BlockPos;
 
 public class Marker {
     public double x;

@@ -35,20 +35,19 @@ import meteordevelopment.meteorclient.utils.render.RenderUtils;
 import meteordevelopment.meteorclient.utils.render.color.Color;
 import meteordevelopment.meteorclient.utils.render.color.SettingColor;
 import meteordevelopment.orbit.EventHandler;
-import net.minecraft.entity.Entity;
-import net.minecraft.entity.EntityType;
-import net.minecraft.entity.EquipmentSlot;
-import net.minecraft.entity.ItemEntity;
-import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.item.Item;
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.Items;
-import net.minecraft.registry.RegistryKey;
-import net.minecraft.server.world.ServerWorld;
-import net.minecraft.util.math.Box;
-import net.minecraft.util.math.MathHelper;
-import net.minecraft.util.math.Vec3d;
-import net.minecraft.world.World;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 
 public class EntityList extends Module {
     private final SettingGroup sgGeneral = this.settings.getDefaultGroup();
@@ -224,19 +223,19 @@ public class EntityList extends Module {
                 if (this.renderFlag) {
                     this.renderFlag = false;
                     this.clearLists();
-                    RegistryKey<World> worldKey = this.mc.player.getEntityWorld().getRegistryKey();
+                    ResourceKey<Level> worldKey = this.mc.player.level().dimension();
                     Set<EntityType<?>> displayEntities;
-                    if (worldKey == ServerWorld.NETHER) {
+                    if (worldKey == Level.NETHER) {
                         displayEntities = this.netherEntitys.get();
-                    } else if (worldKey == ServerWorld.OVERWORLD) {
+                    } else if (worldKey == Level.OVERWORLD) {
                         displayEntities = this.entitys.get();
                     } else {
                         displayEntities = this.endEntitys.get();
                     }
 
-                    Vec3d cameraPos = HePosUtils.getCameraPos();
+                    Vec3 cameraPos = HePosUtils.getCameraPos();
 
-                    for (Entity entity : this.mc.world.getEntities()) {
+                    for (Entity entity : this.mc.level.entitiesForRendering()) {
                         if (entity instanceof ItemEntity itemEntity) {
                             this.handleItemEntity(entity, cameraPos, itemEntity);
                         } else {
@@ -271,14 +270,14 @@ public class EntityList extends Module {
                 this.lineRenderColor.set(color);
                 this.fillRenderColor.set(color).a((int)(color.a * this.fillOpacity.get()));
 
-                for (Entity entity : this.mc.world.getEntities()) {
+                for (Entity entity : this.mc.level.entitiesForRendering()) {
                     if (entity instanceof ItemEntity itemEntity) {
-                        Item item = itemEntity.getStack().getItem();
+                        Item item = itemEntity.getItem().getItem();
                         if (this.items1Set.contains(item) && !this.blackListSet.contains(item)) {
-                            double offsetX = MathHelper.lerp(event.tickDelta, entity.lastRenderX, entity.getX()) - entity.getX();
-                            double offsetY = MathHelper.lerp(event.tickDelta, entity.lastRenderY, entity.getY()) - entity.getY();
-                            double offsetZ = MathHelper.lerp(event.tickDelta, entity.lastRenderZ, entity.getZ()) - entity.getZ();
-                            Box bounds = entity.getBoundingBox();
+                            double offsetX = Mth.lerp(event.tickDelta, entity.xOld, entity.getX()) - entity.getX();
+                            double offsetY = Mth.lerp(event.tickDelta, entity.yOld, entity.getY()) - entity.getY();
+                            double offsetZ = Mth.lerp(event.tickDelta, entity.zOld, entity.getZ()) - entity.getZ();
+                            AABB bounds = entity.getBoundingBox();
                             event.renderer.box(
                                 offsetX + bounds.minX,
                                 offsetY + bounds.minY,
@@ -291,7 +290,7 @@ public class EntityList extends Module {
                                 this.renderMode.get(),
                                 0
                             );
-                            if (this.connectionLine.get() && !this.mc.options.hudHidden) {
+                            if (this.connectionLine.get() && !this.mc.options.hideGui) {
                                 double height = bounds.maxY - bounds.minY;
                                 event.renderer.line(
                                     RenderUtils.center.x,
@@ -310,15 +309,15 @@ public class EntityList extends Module {
         }
     }
 
-    private void handleEntity(Entity entity, Vec3d cameraPos, Set<EntityType<?>> entityTypes) {
+    private void handleEntity(Entity entity, Vec3 cameraPos, Set<EntityType<?>> entityTypes) {
         EntityType<?> entityType = entity.getType();
         if (entityTypes.contains(entityType)) {
             if (entityType == EntityType.PLAYER) {
                 if (entity != this.mc.player && this.nonFriendPlayers.size() + this.nonFriendPlayers.size() < this.playerLimit.get()) {
-                    PlayerEntity playerEntity = (PlayerEntity)entity;
+                    Player playerEntity = (Player)entity;
                     String playerName = playerEntity.getName().getString();
                     Item armorItem = this.getArmorType(playerEntity);
-                    float distance = (float)cameraPos.distanceTo(entity.getEntityPos());
+                    float distance = (float)cameraPos.distanceTo(entity.position());
                     PlayerWarp playerWarp = new PlayerWarp(playerName, armorItem, distance);
                     boolean isFriend = Friends.get().get(playerName) != null;
                     if (isFriend) {
@@ -334,8 +333,8 @@ public class EntityList extends Module {
         }
     }
 
-    private void handleItemEntity(Entity entity, Vec3d cameraPos, ItemEntity itemEntity) {
-        ItemStack stack = itemEntity.getStack();
+    private void handleItemEntity(Entity entity, Vec3 cameraPos, ItemEntity itemEntity) {
+        ItemStack stack = itemEntity.getItem();
         Item item = stack.getItem();
         if (!this.blackListSet.contains(item)) {
             Map<Item, ItemWarp> itemWarpMap;
@@ -350,7 +349,7 @@ public class EntityList extends Module {
             ItemWarp itemWarp = itemWarpMap.computeIfAbsent(item, value -> new ItemWarp());
             itemWarp.setItem(item);
             itemWarp.setCount(itemWarp.getCount() + stack.getCount());
-            float distance = (float)cameraPos.distanceTo(entity.getEntityPos());
+            float distance = (float)cameraPos.distanceTo(entity.position());
             if (distance < itemWarp.getMinDistance()) {
                 itemWarp.setMinDistance(distance);
             }
@@ -367,7 +366,7 @@ public class EntityList extends Module {
             } else if (now - this.startTime > this.sendNotificationsCheckSeconds.get() * 1000 && now - this.prevTime > this.sendNotificationsIntervalSeconds.get() * 1000) {
                 this.info("捡东西啦");
                 MeteorToast meteorToast = new MeteorToast.Builder(this.title).icon(Items.CHEST).text("捡东西啦~").build();
-                this.mc.getToastManager().add(meteorToast);
+                this.mc.getToastManager().addToast(meteorToast);
                 this.prevTime = now;
             }
         }
@@ -454,11 +453,11 @@ public class EntityList extends Module {
         textRenderer.end();
     }
 
-    private Item getArmorType(PlayerEntity playerEntity) {
-        Item head = playerEntity.getEquippedStack(EquipmentSlot.HEAD).getItem();
-        Item chest = playerEntity.getEquippedStack(EquipmentSlot.CHEST).getItem();
-        Item legs = playerEntity.getEquippedStack(EquipmentSlot.LEGS).getItem();
-        Item feet = playerEntity.getEquippedStack(EquipmentSlot.FEET).getItem();
+    private Item getArmorType(Player playerEntity) {
+        Item head = playerEntity.getItemBySlot(EquipmentSlot.HEAD).getItem();
+        Item chest = playerEntity.getItemBySlot(EquipmentSlot.CHEST).getItem();
+        Item legs = playerEntity.getItemBySlot(EquipmentSlot.LEGS).getItem();
+        Item feet = playerEntity.getItemBySlot(EquipmentSlot.FEET).getItem();
         if (HeItemUtils.allAir(head, chest, legs, feet)) {
             return Items.AIR;
         } else if (HeItemUtils.isNetheriteArmor(head) || HeItemUtils.isNetheriteArmor(chest) || HeItemUtils.isNetheriteArmor(legs) || HeItemUtils.isNetheriteArmor(feet)) {

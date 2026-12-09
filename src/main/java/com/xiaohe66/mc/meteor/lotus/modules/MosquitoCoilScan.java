@@ -19,12 +19,12 @@ import meteordevelopment.meteorclient.settings.SettingGroup;
 import meteordevelopment.meteorclient.utils.player.InvUtils;
 import meteordevelopment.meteorclient.utils.render.color.Color;
 import meteordevelopment.orbit.EventHandler;
-import net.minecraft.entity.EquipmentSlot;
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.Items;
-import net.minecraft.network.packet.c2s.play.ClientCommandC2SPacket;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.world.GameMode;
+import net.minecraft.core.BlockPos;
+import net.minecraft.network.protocol.game.ServerboundPlayerCommandPacket;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.GameType;
 
 public class MosquitoCoilScan extends StepModule {
     private static final int UNUSED_CONSTANT = 2;
@@ -147,8 +147,8 @@ public class MosquitoCoilScan extends StepModule {
     @Override
     protected void delayStart() {
         this.stopTask();
-        GameMode gameMode = this.mc.interactionManager.getCurrentGameMode();
-        if (gameMode == GameMode.SPECTATOR || gameMode == GameMode.ADVENTURE) {
+        GameType gameMode = this.mc.gameMode.getPlayerMode();
+        if (gameMode == GameType.SPECTATOR || gameMode == GameType.ADVENTURE) {
             return;
         }
         this.delayTask = TaskUtils.run(() -> {
@@ -169,34 +169,34 @@ public class MosquitoCoilScan extends StepModule {
             this.startFlying();
             return;
         }
-        ItemStack chestStack = this.mc.player.getEquippedStack(EquipmentSlot.CHEST);
+        ItemStack chestStack = this.mc.player.getItemBySlot(EquipmentSlot.CHEST);
         if (chestStack.getItem() != Items.ELYTRA) {
             return;
         }
-        if (this.mc.player.isOnGround()) {
-            this.mc.options.jumpKey.setPressed(true);
+        if (this.mc.player.onGround()) {
+            this.mc.options.keyJump.setDown(true);
             return;
         }
-        this.mc.options.jumpKey.setPressed(false);
-        if (!this.mc.player.isGliding()) {
+        this.mc.options.keyJump.setDown(false);
+        if (!this.mc.player.isFallFlying()) {
             if (this.mc.player.fallDistance <= 0.0) {
                 return;
             }
             long now = System.currentTimeMillis();
             if (now - this.lastGlidePacketTime > 500L) {
                 this.lastGlidePacketTime = now;
-                this.mc.getNetworkHandler().sendPacket(new ClientCommandC2SPacket(this.mc.player, ClientCommandC2SPacket.Mode.START_FALL_FLYING));
+                this.mc.getConnection().send(new ServerboundPlayerCommandPacket(this.mc.player, ServerboundPlayerCommandPacket.Action.START_FALL_FLYING));
             }
             return;
         }
-        this.mc.player.setPitch(-80.0F);
-        if (this.mc.player.getVelocity().y < 1.0) {
+        this.mc.player.setXRot(-80.0F);
+        if (this.mc.player.getDeltaMovement().y < 1.0) {
             if (this.mc.player.getY() < this.minHeight.get() + this.heightRange.get()) {
                 this.pitchController.launchFirework();
                 return;
             }
             this.lastSaveTime = System.currentTimeMillis();
-            if (this.mc.player.isGliding()) {
+            if (this.mc.player.isFallFlying()) {
                 this.startFlying();
                 this.warning("起飞完毕");
             }
@@ -219,7 +219,7 @@ public class MosquitoCoilScan extends StepModule {
 
     private void onFly() {
         if (this.autoFly.get()) {
-            if (!this.mc.player.isGliding()) {
+            if (!this.mc.player.isFallFlying()) {
                 this.step = Steps.NEXT;
                 return;
             }
@@ -242,11 +242,11 @@ public class MosquitoCoilScan extends StepModule {
     }
 
     private boolean isElytraUsable() {
-        ItemStack chestStack = this.mc.player.getEquippedStack(EquipmentSlot.CHEST);
-        boolean needReplace = chestStack.getItem() != Items.ELYTRA || chestStack.getMaxDamage() - chestStack.getDamage() <= 2;
+        ItemStack chestStack = this.mc.player.getItemBySlot(EquipmentSlot.CHEST);
+        boolean needReplace = chestStack.getItem() != Items.ELYTRA || chestStack.getMaxDamage() - chestStack.getDamageValue() <= 2;
         long now = System.currentTimeMillis();
         if (needReplace && now - this.lastElytraReplaceTime > 1000L) {
-            ItemStack replacement = this.findPlayerStack(value -> value.getItem() == Items.ELYTRA && value.getMaxDamage() - value.getDamage() > 2);
+            ItemStack replacement = this.findPlayerStack(value -> value.getItem() == Items.ELYTRA && value.getMaxDamage() - value.getDamageValue() > 2);
             if (replacement.isEmpty()) {
                 this.warning("背包中的鞘翅耐久用光了！");
             } else if (this.autoReplaceElytra.get()) {
@@ -281,8 +281,8 @@ public class MosquitoCoilScan extends StepModule {
     }
 
     private void setForwardKey(boolean pressed) {
-        if (this.mc.options != null && this.mc.options.forwardKey != null) {
-            this.mc.options.forwardKey.setPressed(pressed);
+        if (this.mc.options != null && this.mc.options.keyUp != null) {
+            this.mc.options.keyUp.setDown(pressed);
         }
     }
 

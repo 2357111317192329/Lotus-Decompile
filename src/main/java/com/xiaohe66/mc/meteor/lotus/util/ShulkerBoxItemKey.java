@@ -1,7 +1,7 @@
 package com.xiaohe66.mc.meteor.lotus.util;
 
-import net.minecraft.component.ComponentMap;
-import net.minecraft.item.Item;
+import net.minecraft.core.component.DataComponentMap;
+import net.minecraft.world.item.Item;
 
-record ShulkerBoxItemKey(Item item, ComponentMap components) {
+record ShulkerBoxItemKey(Item item, DataComponentMap components) {
 }

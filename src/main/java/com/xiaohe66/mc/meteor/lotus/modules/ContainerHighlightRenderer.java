@@ -16,20 +16,19 @@ import meteordevelopment.meteorclient.MeteorClient;
 import meteordevelopment.meteorclient.events.render.Render3DEvent;
 import meteordevelopment.meteorclient.renderer.ShapeMode;
 import meteordevelopment.meteorclient.settings.Setting;
-import meteordevelopment.meteorclient.utils.render.color.Color;
 import meteordevelopment.meteorclient.utils.render.color.SettingColor;
 import meteordevelopment.meteorclient.utils.world.Dir;
-import net.minecraft.block.BlockState;
-import net.minecraft.block.ChestBlock;
-import net.minecraft.block.entity.BlockEntity;
-import net.minecraft.block.entity.ChestBlockEntity;
-import net.minecraft.block.enums.ChestType;
-import net.minecraft.entity.decoration.ItemFrameEntity;
-import net.minecraft.item.ItemStack;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Box;
-import net.minecraft.util.math.Direction;
-import net.minecraft.util.math.Vec3d;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.world.entity.decoration.ItemFrame;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.ChestBlock;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.entity.ChestBlockEntity;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.ChestType;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 
 public class ContainerHighlightRenderer {
     private final ContainerMarkRenderer markRenderer;
@@ -40,7 +39,7 @@ public class ContainerHighlightRenderer {
     private final Setting<Integer> markDistance;
     private final List<BlockPos> highlightBlockPosList = new ArrayList<>();
     private final List<DoublePos> highlightDoublePosList = new ArrayList<>();
-    private final Set<ItemFrameEntity> highlightItemFrames = new HashSet<>();
+    private final Set<ItemFrame> highlightItemFrames = new HashSet<>();
     private int selectedSlot = -1;
 
     public ContainerHighlightRenderer(ContainerMarkRenderer markRenderer, Setting<Boolean> highlightChests, Setting<Boolean> highlightFrames, Setting<Integer> highlightDistance, Setting<SettingColor> highlightColor, Setting<Integer> markDistance) {
@@ -59,7 +58,7 @@ public class ContainerHighlightRenderer {
             this.refresh();
         }
 
-        Vec3d cameraPos = HePosUtils.getCameraPos();
+        Vec3 cameraPos = HePosUtils.getCameraPos();
         if (this.highlightChests.get()) {
             for (BlockPos blockPos : this.highlightBlockPosList) {
                 this.renderChestHighlight(event, blockPos, cameraPos);
@@ -77,7 +76,7 @@ public class ContainerHighlightRenderer {
 
     private void refresh() {
         this.clear();
-        ItemStack stack = MeteorClient.mc.player.getInventory().getStack(this.selectedSlot);
+        ItemStack stack = MeteorClient.mc.player.getInventory().getItem(this.selectedSlot);
         if (stack != null && !stack.isEmpty()) {
             if (HeItemUtils.isShulkerBox(stack.getItem())) {
                 ShulkerBoxReader reader = new ShulkerBoxReader(stack);
@@ -104,8 +103,8 @@ public class ContainerHighlightRenderer {
 
             int range = this.markDistance.get();
 
-            for (ItemFrameEntity itemFrame : MeteorClient.mc.world.getEntitiesByClass(ItemFrameEntity.class, MeteorClient.mc.player.getBoundingBox().expand(range), value -> true)) {
-                ItemStack heldStack = itemFrame.getHeldItemStack();
+            for (ItemFrame itemFrame : MeteorClient.mc.level.getEntitiesOfClass(ItemFrame.class, MeteorClient.mc.player.getBoundingBox().inflate(range), value -> true)) {
+                ItemStack heldStack = itemFrame.getItem();
                 if (heldStack != null && !heldStack.isEmpty()) {
                     if (HeItemUtils.isShulkerBox(heldStack.getItem())) {
                         ShulkerBoxReader reader = new ShulkerBoxReader(heldStack);
@@ -123,24 +122,24 @@ public class ContainerHighlightRenderer {
         }
     }
 
-    private void renderItemFrameHighlight(Render3DEvent event, Vec3d cameraPos) {
+    private void renderItemFrameHighlight(Render3DEvent event, Vec3 cameraPos) {
         int maxDistance = this.highlightDistance.get();
 
-        for (ItemFrameEntity itemFrame : this.highlightItemFrames) {
+        for (ItemFrame itemFrame : this.highlightItemFrames) {
             if (itemFrame.isAlive()) {
-                BlockPos blockPos = itemFrame.getBlockPos();
-                double distance = cameraPos.distanceTo(blockPos.toCenterPos());
+                BlockPos blockPos = itemFrame.blockPosition();
+                double distance = cameraPos.distanceTo(blockPos.getCenter());
                 if (!(distance > maxDistance)) {
-                    Box box = itemFrame.getBoundingBox();
+                    AABB box = itemFrame.getBoundingBox();
                     event.renderer.box(box.minX, box.minY, box.minZ, box.maxX, box.maxY, box.maxZ, this.highlightColor.get(), this.highlightColor.get(), ShapeMode.Both, 0);
                 }
             }
         }
     }
 
-    private void renderChestHighlight(Render3DEvent event, BlockPos blockPos, Vec3d cameraPos) {
+    private void renderChestHighlight(Render3DEvent event, BlockPos blockPos, Vec3 cameraPos) {
         if (HeBlockUtils.isContainer(blockPos)) {
-            double distance = cameraPos.distanceTo(blockPos.toCenterPos());
+            double distance = cameraPos.distanceTo(blockPos.getCenter());
             if (!(distance > this.highlightDistance.get())) {
                 double minX = blockPos.getX();
                 double minY = blockPos.getY();
@@ -148,7 +147,7 @@ public class ContainerHighlightRenderer {
                 double maxX = blockPos.getX() + 1;
                 double maxY = blockPos.getY() + 1;
                 double maxZ = blockPos.getZ() + 1;
-                BlockEntity blockEntity = MeteorClient.mc.world.getBlockEntity(blockPos);
+                BlockEntity blockEntity = MeteorClient.mc.level.getBlockEntity(blockPos);
                 int excludeDir = 0;
                 if (blockEntity instanceof ChestBlockEntity) {
                     double inset = 0.0625;
@@ -164,14 +163,14 @@ public class ContainerHighlightRenderer {
         }
     }
 
-    private void renderDoubleChestHighlight(Render3DEvent event, DoublePos doublePos, Vec3d cameraPos) {
+    private void renderDoubleChestHighlight(Render3DEvent event, DoublePos doublePos, Vec3 cameraPos) {
         BlockPos pos1 = doublePos.getPos1();
         BlockPos pos2 = doublePos.getPos2();
         if (HeBlockUtils.isContainer(pos1) && HeBlockUtils.isContainer(pos2)) {
             double midX = (pos1.getX() + pos2.getX()) / 2.0 + 0.5;
             double midY = (pos1.getY() + pos2.getY()) / 2.0 + 0.5;
             double midZ = (pos1.getZ() + pos2.getZ()) / 2.0 + 0.5;
-            double distance = cameraPos.distanceTo(new Vec3d(midX, midY, midZ));
+            double distance = cameraPos.distanceTo(new Vec3(midX, midY, midZ));
             if (!(distance > this.highlightDistance.get())) {
                 double minX = Math.min(pos1.getX(), pos2.getX());
                 double minY = Math.min(pos1.getY(), pos2.getY());
@@ -179,13 +178,13 @@ public class ContainerHighlightRenderer {
                 double maxX = Math.max(pos1.getX(), pos2.getX()) + 1;
                 double maxY = Math.max(pos1.getY(), pos2.getY()) + 1;
                 double maxZ = Math.max(pos1.getZ(), pos2.getZ()) + 1;
-                BlockEntity blockEntity = MeteorClient.mc.world.getBlockEntity(pos1);
+                BlockEntity blockEntity = MeteorClient.mc.level.getBlockEntity(pos1);
                 int excludeDir = 0;
                 if (blockEntity instanceof ChestBlockEntity) {
                     double inset = 0.0625;
-                    BlockState blockState = MeteorClient.mc.world.getBlockState(pos1);
-                    if (blockState.getBlock() instanceof ChestBlock && blockState.get(ChestBlock.CHEST_TYPE) != ChestType.SINGLE) {
-                        Direction facing = blockState.get(ChestBlock.FACING);
+                    BlockState blockState = MeteorClient.mc.level.getBlockState(pos1);
+                    if (blockState.getBlock() instanceof ChestBlock && blockState.getValue(ChestBlock.TYPE) != ChestType.SINGLE) {
+                        Direction facing = blockState.getValue(ChestBlock.FACING);
                         excludeDir = Dir.get(facing);
                     }
 

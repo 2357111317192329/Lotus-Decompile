@@ -9,17 +9,17 @@ import java.util.ArrayList;
 import java.util.List;
 import meteordevelopment.meteorclient.settings.Setting;
 import meteordevelopment.meteorclient.utils.render.color.Color;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.font.TextRenderer;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.item.ItemStack;
-import net.minecraft.util.math.MathHelper;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.util.Mth;
+import net.minecraft.world.item.ItemStack;
 import org.joml.Matrix3x2fStack;
 
 public class KitSpreadRenderer {
     private static final int SLOT_SIZE = 18;
     private static final int SLOT_PADDING = 2;
-    protected final MinecraftClient client = MinecraftClient.getInstance();
+    protected final Minecraft client = Minecraft.getInstance();
     private final Setting<Integer> top;
     private final Setting<Integer> left;
     private final Setting<Integer> spacing;
@@ -43,13 +43,13 @@ public class KitSpreadRenderer {
     public void onOpenScreen(ScreenRenderEvent event) {
         List<ShulkerBoxReader> readerList = this.collectReaders();
         if (!readerList.isEmpty()) {
-            if (this.lastSyncId != this.client.player.currentScreenHandler.syncId) {
+            if (this.lastSyncId != this.client.player.containerMenu.containerId) {
                 this.scrollOffset = 0;
-                this.lastSyncId = this.client.player.currentScreenHandler.syncId;
+                this.lastSyncId = this.client.player.containerMenu.containerId;
             }
-            DrawContext drawContext = event.getDrawContext();
-            drawContext.createNewRootLayer();
-            Matrix3x2fStack matrices = drawContext.getMatrices();
+            GuiGraphicsExtractor drawContext = event.getDrawContext();
+            drawContext.nextStratum();
+            Matrix3x2fStack matrices = drawContext.pose();
             matrices.pushMatrix();
             float scaleFactor = this.scale.get().floatValue();
             matrices.scale(scaleFactor, scaleFactor);
@@ -66,7 +66,7 @@ public class KitSpreadRenderer {
                 }
                 int itemCount = this.compact.get() ? (int)stacks.stream().filter(stack -> !stack.isEmpty()).count() : stacks.size();
                 int rowCount = Math.max(1, (itemCount - 1) / 9 + 1);
-                int colCount = MathHelper.clamp(itemCount, 1, 9);
+                int colCount = Mth.clamp(itemCount, 1, 9);
                 int boxWidth = colCount * 18 + 4;
                 int boxHeight = rowCount * 18 + 4;
                 int boxColor = reader.getColor();
@@ -91,7 +91,7 @@ public class KitSpreadRenderer {
                     String countText = "x" + reader.getOriginItemStackCount();
                     int countX = leftPos + boxWidth + 2;
                     int countY = topPos + boxHeight - 9 - 2;
-                    drawContext.drawText(event.getTextRenderer(), countText, countX, countY, Color.GREEN.getPacked(), true);
+                    drawContext.text(event.getTextRenderer(), countText, countX, countY, Color.GREEN.getPacked(), true);
                 }
                 topPos += boxHeight + this.spacing.get();
             }
@@ -99,7 +99,7 @@ public class KitSpreadRenderer {
                 float inverseScale = 1.0F / scaleFactor;
                 matrices.pushMatrix();
                 matrices.scale(inverseScale, inverseScale);
-                drawContext.drawItemTooltip(event.getTextRenderer(), tooltipStack, event.getMouseX(), event.getMouseY());
+                drawContext.setTooltipForNextFrame(event.getTextRenderer(), tooltipStack, event.getMouseX(), event.getMouseY());
                 matrices.popMatrix();
             }
             matrices.popMatrix();
@@ -118,8 +118,8 @@ public class KitSpreadRenderer {
             }
             total += this.spacing.get();
             float scaleFactor = this.scale.get().floatValue();
-            float maxScroll = Math.min(-total + this.client.getWindow().getScaledHeight() / scaleFactor, 0.0F);
-            this.scrollOffset = (int)MathHelper.clamp(this.scrollOffset + Math.ceil(event.getVerticalAmount()) * 15.0, maxScroll, 0.0);
+            float maxScroll = Math.min(-total + this.client.getWindow().getGuiScaledHeight() / scaleFactor, 0.0F);
+            this.scrollOffset = (int)Mth.clamp(this.scrollOffset + Math.ceil(event.getVerticalAmount()) * 15.0, maxScroll, 0.0);
         }
     }
 
@@ -134,14 +134,14 @@ public class KitSpreadRenderer {
         return readerList;
     }
 
-    private void drawStack(DrawContext drawContext, TextRenderer textRenderer, ItemStack stack, int x, int y) {
+    private void drawStack(GuiGraphicsExtractor drawContext, Font textRenderer, ItemStack stack, int x, int y) {
         if (!stack.isEmpty()) {
-            drawContext.drawItem(stack, x, y);
+            drawContext.fakeItem(stack, x, y);
             if (stack.getCount() > 999) {
                 String countText = "%.1fk".formatted(stack.getCount() / 1000.0F);
-                drawContext.drawStackOverlay(textRenderer, stack, x, y, countText);
+                drawContext.itemDecorations(textRenderer, stack, x, y, countText);
             } else {
-                drawContext.drawStackOverlay(textRenderer, stack, x, y);
+                drawContext.itemDecorations(textRenderer, stack, x, y);
             }
         }
     }

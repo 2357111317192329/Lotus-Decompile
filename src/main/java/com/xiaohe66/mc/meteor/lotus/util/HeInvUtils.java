@@ -8,44 +8,42 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import meteordevelopment.meteorclient.MeteorClient;
-import meteordevelopment.meteorclient.mixin.ContainerComponentAccessor;
 import meteordevelopment.meteorclient.utils.player.InvUtils;
 import meteordevelopment.meteorclient.utils.player.SlotUtils;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.component.ComponentMap;
-import net.minecraft.component.DataComponentTypes;
-import net.minecraft.enchantment.Enchantment;
-import net.minecraft.entity.player.PlayerInventory;
-import net.minecraft.item.Item;
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.Items;
-import net.minecraft.network.packet.c2s.play.CloseHandledScreenC2SPacket;
-import net.minecraft.registry.RegistryKey;
-import net.minecraft.screen.PlayerScreenHandler;
-import net.minecraft.screen.slot.Slot;
-import net.minecraft.screen.slot.SlotActionType;
-import net.minecraft.util.collection.DefaultedList;
+import net.minecraft.client.Minecraft;
+import net.minecraft.core.component.DataComponentMap;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.network.protocol.game.ServerboundContainerClosePacket;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.inventory.ContainerInput;
+import net.minecraft.world.inventory.InventoryMenu;
+import net.minecraft.world.inventory.Slot;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.component.ItemContainerContents;
+import net.minecraft.world.item.enchantment.Enchantment;
 
 public class HeInvUtils {
-    public static final MinecraftClient mc = MinecraftClient.getInstance();
+    public static final Minecraft mc = Minecraft.getInstance();
 
     public static final int MAX_SLOT = 36;
 
     public static void closeCurScreen() {
-        if (!(mc.player.currentScreenHandler instanceof PlayerScreenHandler)) {
+        if (!(mc.player.containerMenu instanceof InventoryMenu)) {
             sendCloseScreenPacket();
-            mc.player.closeHandledScreen();
+            mc.player.closeContainer();
         }
     }
 
     public static Map<ItemBo, Integer> countItems(Set<Integer> excludeSlots, Set<ItemBo> filter) {
-        PlayerInventory inventory = mc.player.getInventory();
+        Inventory inventory = mc.player.getInventory();
         HashMap<ItemBo, Integer> numberByItemBo = new HashMap<>();
 
         for (int slotIndex = 0; slotIndex < MAX_SLOT; slotIndex++) {
             if (!excludeSlots.contains(slotIndex)) {
-                ItemStack stack = inventory.getStack(slotIndex);
+                ItemStack stack = inventory.getItem(slotIndex);
                 ItemBo itemBo = new ItemBo(stack);
 
                 if (filter == null || filter.contains(itemBo)) {
@@ -59,19 +57,19 @@ public class HeInvUtils {
 
     public static List<ItemStack> findAndMargeShulkerBox() {
         List<ItemStack> stacks = mc.player
-                .currentScreenHandler
+                .containerMenu
                 .slots
                 .stream()
-                .<ItemStack>map(Slot::getStack)
+                .<ItemStack>map(Slot::getItem)
                 .filter(Objects::nonNull)
                 .filter(value -> HeItemUtils.isShulkerBox(value.getItem()))
                 .toList();
         LinkedHashMap<String, ItemStack> stackByText = new LinkedHashMap<>();
 
         for (ItemStack stack : stacks) {
-            ComponentMap componentMap = stack.getComponents();
-            ContainerComponentAccessor containerComponentAccessor = (ContainerComponentAccessor) (Object) componentMap.get(DataComponentTypes.CONTAINER);
-            DefaultedList<ItemStack> itemStacks = containerComponentAccessor.meteor$getStacks();
+            DataComponentMap componentMap = stack.getComponents();
+            ItemContainerContents container = componentMap.get(DataComponents.CONTAINER);
+            List<ItemStack> itemStacks = container.allItemsCopyStream().toList();
             String text = itemStacks.toString();
 
             if (stackByText.containsKey(text)) {
@@ -87,14 +85,14 @@ public class HeInvUtils {
         return stacks2;
     }
 
-    public static int findBookSlot(RegistryKey<Enchantment> enchantment) {
-        PlayerInventory inventory = mc.player.getInventory();
+    public static int findBookSlot(ResourceKey<Enchantment> enchantment) {
+        Inventory inventory = mc.player.getInventory();
 
         for (int slotIndex = 0; slotIndex < MAX_SLOT; slotIndex++) {
-            ItemStack stack = inventory.getStack(slotIndex);
+            ItemStack stack = inventory.getItem(slotIndex);
 
             if (stack != null && stack.getItem() == Items.ENCHANTED_BOOK) {
-                Set<RegistryKey<Enchantment>> elements = EnchantmentUtils.getEnchantment(stack);
+                Set<ResourceKey<Enchantment>> elements = EnchantmentUtils.getEnchantment(stack);
 
                 if (elements.contains(enchantment)) {
                     return slotIndex;
@@ -105,17 +103,17 @@ public class HeInvUtils {
         return -1;
     }
 
-    public static int findBookSlot(Set<RegistryKey<Enchantment>> enchantmentSet) {
-        PlayerInventory inventory = mc.player.getInventory();
+    public static int findBookSlot(Set<ResourceKey<Enchantment>> enchantmentSet) {
+        Inventory inventory = mc.player.getInventory();
 
         for (int slotIndex = 0; slotIndex < MAX_SLOT; slotIndex++) {
-            ItemStack stack = inventory.getStack(slotIndex);
+            ItemStack stack = inventory.getItem(slotIndex);
 
             if (stack != null && stack.getItem() == Items.ENCHANTED_BOOK) {
-                Set<RegistryKey<Enchantment>> elements = EnchantmentUtils.getEnchantment(stack);
+                Set<ResourceKey<Enchantment>> elements = EnchantmentUtils.getEnchantment(stack);
                 boolean exist = true;
 
-                for (RegistryKey<Enchantment> enchantment : enchantmentSet) {
+                for (ResourceKey<Enchantment> enchantment : enchantmentSet) {
                     if (!elements.contains(enchantment)) {
                         exist = false;
                         break;
@@ -136,7 +134,7 @@ public class HeInvUtils {
             return -1;
         } else {
             for (int slotIndex = 0; slotIndex < 45; slotIndex++) {
-                Item slotItem = mc.player.getInventory().getStack(slotIndex).getItem();
+                Item slotItem = mc.player.getInventory().getItem(slotIndex).getItem();
 
                 if (slotItem == item) {
                     return slotIndex;
@@ -166,7 +164,7 @@ public class HeInvUtils {
         if (isHotbar(slot)) {
             swapHotbar(slot);
         } else {
-            ItemStack stack = mc.player.getInventory().getStack(slot);
+            ItemStack stack = mc.player.getInventory().getItem(slot);
             boolean empty = !stack.isEmpty();
             InvUtils.move().from(slot).to(mainSlot);
 
@@ -182,7 +180,7 @@ public class HeInvUtils {
         } else if (isHotbar(slot)) {
             swapHotbar(slot);
             action.run();
-        } else if (mc.player.getMainHandStack().isEmpty()) {
+        } else if (mc.player.getMainHandItem().isEmpty()) {
             swapToSelectedSlot(slot);
             action.run();
         } else {
@@ -203,10 +201,10 @@ public class HeInvUtils {
     }
 
     public static int findEmptyHotbarSlot() {
-        PlayerInventory inventory = mc.player.getInventory();
+        Inventory inventory = mc.player.getInventory();
 
         for (int slotIndex = 0; slotIndex <= 8; slotIndex++) {
-            if (inventory.getStack(slotIndex).isEmpty()) {
+            if (inventory.getItem(slotIndex).isEmpty()) {
                 return slotIndex;
             }
         }
@@ -221,13 +219,13 @@ public class HeInvUtils {
     }
 
     public static void sendCloseScreenPacket() {
-        mc.player.networkHandler.sendPacket(new CloseHandledScreenC2SPacket(mc.player.currentScreenHandler.syncId));
+        mc.player.connection.send(new ServerboundContainerClosePacket(mc.player.containerMenu.containerId));
     }
 
     private static void swapToSelectedSlot(int slot) {
         int id = SlotUtils.indexToId(slot);
         int selectedSlot = mc.player.getInventory().getSelectedSlot();
-        mc.interactionManager.clickSlot(mc.player.currentScreenHandler.syncId, id, selectedSlot, SlotActionType.SWAP, MeteorClient.mc.player);
+        mc.gameMode.handleContainerInput(mc.player.containerMenu.containerId, id, selectedSlot, ContainerInput.SWAP, mc.player);
     }
 
     private static void swapHotbar(int slot) {
@@ -245,16 +243,16 @@ public class HeInvUtils {
     }
 
     public static void moveOneFromSlot(int slot, int target) {
-        int syncId = mc.player.currentScreenHandler.syncId;
-        mc.interactionManager.clickSlot(syncId, slot, 0, SlotActionType.PICKUP, mc.player);
-        mc.interactionManager.clickSlot(syncId, target, 1, SlotActionType.PICKUP, mc.player);
-        mc.interactionManager.clickSlot(syncId, slot, 0, SlotActionType.PICKUP, mc.player);
+        int syncId = mc.player.containerMenu.containerId;
+        mc.gameMode.handleContainerInput(syncId, slot, 0, ContainerInput.PICKUP, mc.player);
+        mc.gameMode.handleContainerInput(syncId, target, 1, ContainerInput.PICKUP, mc.player);
+        mc.gameMode.handleContainerInput(syncId, slot, 0, ContainerInput.PICKUP, mc.player);
     }
 
     public static void moveHalfFromSlot(int slot, int target) {
-        int syncId = mc.player.currentScreenHandler.syncId;
-        mc.interactionManager.clickSlot(syncId, slot, 1, SlotActionType.PICKUP, mc.player);
-        mc.interactionManager.clickSlot(syncId, target, 0, SlotActionType.PICKUP, mc.player);
+        int syncId = mc.player.containerMenu.containerId;
+        mc.gameMode.handleContainerInput(syncId, slot, 1, ContainerInput.PICKUP, mc.player);
+        mc.gameMode.handleContainerInput(syncId, target, 0, ContainerInput.PICKUP, mc.player);
     }
 
     public static boolean isKitInMainHand() {
@@ -286,13 +284,13 @@ public class HeInvUtils {
     }
 
     public static int getScreenMainSize() {
-        return mc.player.currentScreenHandler instanceof PlayerScreenHandler
-                ? mc.player.currentScreenHandler.slots.size() - getPlayerMainSize() - 1
-                : mc.player.currentScreenHandler.slots.size() - getPlayerMainSize();
+        return mc.player.containerMenu instanceof InventoryMenu
+                ? mc.player.containerMenu.slots.size() - getPlayerMainSize() - 1
+                : mc.player.containerMenu.slots.size() - getPlayerMainSize();
     }
 
     public static int getPlayerMainSize() {
-        return mc.player.getInventory().getMainStacks().size();
+        return mc.player.getInventory().getNonEquipmentItems().size();
     }
 
     public static boolean isSelectedSlot(int slot) {

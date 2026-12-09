@@ -35,25 +35,24 @@ import meteordevelopment.meteorclient.utils.player.FindItemResult;
 import meteordevelopment.meteorclient.utils.player.InvUtils;
 import meteordevelopment.meteorclient.utils.player.Rotations;
 import meteordevelopment.meteorclient.utils.world.BlockUtils;
-import net.minecraft.block.Block;
-import net.minecraft.block.BlockState;
-import net.minecraft.block.Blocks;
-import net.minecraft.client.gui.screen.ingame.AnvilScreen;
-import net.minecraft.client.gui.widget.TextFieldWidget;
-import net.minecraft.enchantment.Enchantment;
-import net.minecraft.entity.decoration.ItemFrameEntity;
-import net.minecraft.item.Item;
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.Items;
-import net.minecraft.network.packet.c2s.play.RenameItemC2SPacket;
-import net.minecraft.registry.RegistryKey;
-import net.minecraft.screen.AnvilScreenHandler;
-import net.minecraft.screen.GrindstoneScreenHandler;
-import net.minecraft.screen.PlayerScreenHandler;
-import net.minecraft.screen.ScreenHandler;
-import net.minecraft.text.Text;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Direction;
+import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.screens.inventory.AnvilScreen;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.game.ServerboundRenameItemPacket;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.world.entity.decoration.ItemFrame;
+import net.minecraft.world.inventory.AnvilMenu;
+import net.minecraft.world.inventory.GrindstoneMenu;
+import net.minecraft.world.inventory.InventoryMenu;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.enchantment.Enchantment;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
 import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -131,7 +130,7 @@ public class AutoEnchantment extends StepModule {
         .onChanged(this::onPresetChanged)
         .visible(() -> !this.onlyRename.get())
         .build());
-    public final Setting<Set<RegistryKey<Enchantment>>> selectedEnchantments = sgGeneral.add(new EnchantmentListSetting.Builder()
+    public final Setting<Set<ResourceKey<Enchantment>>> selectedEnchantments = sgGeneral.add(new EnchantmentListSetting.Builder()
         .name("附魔")
         .description("选择要附魔的附魔类型，选择预设时会自动更新")
         .visible(() -> !this.onlyRename.get())
@@ -142,13 +141,13 @@ public class AutoEnchantment extends StepModule {
         .defaultValue(20)
         .visible(() -> !this.onlyRename.get())
         .build());
-    private AnvilScreenHandler anvilLevelHandler;
-    private final Map<RegistryKey<Enchantment>, BlockPos> enchantmentPosMap = new HashMap<>();
+    private AnvilMenu anvilLevelHandler;
+    private final Map<ResourceKey<Enchantment>, BlockPos> enchantmentPosMap = new HashMap<>();
     private BlockPos supplyPos;
     private BlockPos grindPos;
     private BlockPos anvilPos;
     private BlockPos putPos;
-    private final LinkedList<RegistryKey<Enchantment>> needTakeBook = new LinkedList<>();
+    private final LinkedList<ResourceKey<Enchantment>> needTakeBook = new LinkedList<>();
     private int needLevel;
     private int index1;
     private int index2;
@@ -177,7 +176,7 @@ public class AutoEnchantment extends StepModule {
         if (!this.isReady()) {
             return;
         }
-        this.anvilLevelHandler = new AnvilScreenHandler(-1, this.mc.player.getInventory());
+        this.anvilLevelHandler = new AnvilMenu(-1, this.mc.player.getInventory());
         if (this.rename.get() && StringUtils.isBlank(this.newName.get())) {
             this.warning("改名时<新名称>不能为空");
             this.toggle();
@@ -195,8 +194,8 @@ public class AutoEnchantment extends StepModule {
                 this.toggle();
                 return;
             }
-            for (BlockPos blockPos : HeBlockUtils.listPosInSphere(4, 2, this.mc.player.getBlockPos())) {
-                BlockState blockState = this.mc.world.getBlockState(blockPos);
+            for (BlockPos blockPos : HeBlockUtils.listPosInSphere(4, 2, this.mc.player.blockPosition())) {
+                BlockState blockState = this.mc.level.getBlockState(blockPos);
                 Block block = blockState.getBlock();
                 if (block == Blocks.ANVIL || block == Blocks.CHIPPED_ANVIL || block == Blocks.DAMAGED_ANVIL) {
                     this.anvilPos = blockPos;
@@ -216,11 +215,11 @@ public class AutoEnchantment extends StepModule {
             this.anvilPos = null;
             this.putPos = null;
 
-            for (ItemFrameEntity itemFrameEntity : this.mc.world.getEntitiesByClass(ItemFrameEntity.class, this.mc.player.getBoundingBox().expand(6.0), value -> {
-                Item item = value.getHeldItemStack().getItem();
+            for (ItemFrame itemFrameEntity : this.mc.level.getEntitiesOfClass(ItemFrame.class, this.mc.player.getBoundingBox().inflate(6.0), value -> {
+                Item item = value.getItem().getItem();
                 return item == Items.REDSTONE || item == Items.REDSTONE_BLOCK;
             })) {
-                ItemStack heldStack = itemFrameEntity.getHeldItemStack();
+                ItemStack heldStack = itemFrameEntity.getItem();
                 if (heldStack.isEmpty()) {
                     continue;
                 }
@@ -231,8 +230,8 @@ public class AutoEnchantment extends StepModule {
                 }
             }
 
-            for (BlockPos blockPos : HeBlockUtils.listPosInSphere(5, 3, this.mc.player.getBlockPos())) {
-                BlockState blockState = this.mc.world.getBlockState(blockPos);
+            for (BlockPos blockPos : HeBlockUtils.listPosInSphere(5, 3, this.mc.player.blockPosition())) {
+                BlockState blockState = this.mc.level.getBlockState(blockPos);
                 Block block = blockState.getBlock();
                 if (block == Blocks.ANVIL || block == Blocks.CHIPPED_ANVIL || block == Blocks.DAMAGED_ANVIL) {
                     this.anvilPos = blockPos;
@@ -280,13 +279,13 @@ public class AutoEnchantment extends StepModule {
         }
     }
 
-    private Optional<BlockPos> getOtherChestPos(ItemFrameEntity itemFrameEntity) {
+    private Optional<BlockPos> getOtherChestPos(ItemFrame itemFrameEntity) {
         Optional<BlockPos> chestPos = HePosUtils.getOtherChestPos(itemFrameEntity);
         if (chestPos.isPresent()) {
             return chestPos;
         }
-        BlockPos shulkerPos = itemFrameEntity.getBlockPos().add(0, -2, 0);
-        BlockState shulkerState = this.mc.world.getBlockState(shulkerPos);
+        BlockPos shulkerPos = itemFrameEntity.blockPosition().offset(0, -2, 0);
+        BlockState shulkerState = this.mc.level.getBlockState(shulkerPos);
         return Utils.isShulker(shulkerState.getBlock().asItem()) ? Optional.of(shulkerPos) : Optional.empty();
     }
 
@@ -314,7 +313,7 @@ public class AutoEnchantment extends StepModule {
         Item item = this.targetItem.get();
         return this.findPlayerStackSkipLocked(value -> {
             if (value.getItem() == item) {
-                Set<RegistryKey<Enchantment>> enchantments = EnchantmentUtils.getEnchantment(value);
+                Set<ResourceKey<Enchantment>> enchantments = EnchantmentUtils.getEnchantment(value);
                 return enchantments.equals(this.selectedEnchantments.get());
             }
             return false;
@@ -331,7 +330,7 @@ public class AutoEnchantment extends StepModule {
                     if (findResult.getHand() == null) {
                         InvUtils.swap(findResult.slot(), false);
                     } else {
-                        Rotations.rotate(this.mc.player.getYaw(), 90.0, () -> this.mc.interactionManager.interactItem(this.mc.player, findResult.getHand()));
+                        Rotations.rotate(this.mc.player.getYRot(), 90.0, () -> this.mc.gameMode.useItem(this.mc.player, findResult.getHand()));
                     }
                     this.setDelay(this.dropXpDelay.get());
                 } else {
@@ -396,8 +395,8 @@ public class AutoEnchantment extends StepModule {
             return;
         }
 
-        if (!(this.mc.player.currentScreenHandler instanceof AnvilScreenHandler screenHandler)) {
-            if (this.mc.world.getBlockState(this.anvilPos).isAir()) {
+        if (!(this.mc.player.containerMenu instanceof AnvilMenu screenHandler)) {
+            if (this.mc.level.getBlockState(this.anvilPos).isAir()) {
                 this.info("补放铁砧");
                 this.delayNext(Steps.PLACE);
             } else {
@@ -407,14 +406,14 @@ public class AutoEnchantment extends StepModule {
             return;
         }
 
-        if (screenHandler.getSlot(0).getStack() == ItemStack.EMPTY) {
+        if (screenHandler.getSlot(0).getItem() == ItemStack.EMPTY) {
             if (this.getItemStack(this.index1).getItem() != this.itemStack1.getItem()) {
                 this.delayCloseNext(Steps.NEXT);
                 return;
             }
             InvUtils.shiftClick().slot(this.index1);
             this.setDelay();
-        } else if (!this.onlyRename.get() && screenHandler.getSlot(1).getStack() == ItemStack.EMPTY) {
+        } else if (!this.onlyRename.get() && screenHandler.getSlot(1).getItem() == ItemStack.EMPTY) {
             if (this.getItemStack(this.index2).getItem() != index2Stack.getItem()) {
                 this.delayCloseNext(Steps.NEXT);
                 return;
@@ -423,9 +422,9 @@ public class AutoEnchantment extends StepModule {
             this.setDelay();
         } else {
             if (this.rename.get()) {
-                ItemStack resultStack = screenHandler.getSlot(2).getStack();
+                ItemStack resultStack = screenHandler.getSlot(2).getItem();
                 if (resultStack.getItem() != Items.ENCHANTED_BOOK) {
-                    Text customName = resultStack.getCustomName();
+                    Component customName = resultStack.getCustomName();
                     if (customName == null || !Objects.equals(text, customName.getString())) {
                         long now = System.currentTimeMillis();
                         if (now - this.lastRenameTime < 1000L) {
@@ -435,19 +434,19 @@ public class AutoEnchantment extends StepModule {
                         }
                         this.lastRenameTime = now;
                         this.info("改名");
-                        screenHandler.setNewItemName(text);
-                        TextFieldWidget nameField = ((AnvilScreen) this.mc.currentScreen).nameField;
-                        nameField.setText(text);
-                        nameField.setCursorToEnd(false);
-                        this.mc.player.networkHandler.sendPacket(new RenameItemC2SPacket(text));
+                        screenHandler.setItemName(text);
+                        EditBox nameField = ((AnvilScreen) this.mc.screen).name;
+                        nameField.setValue(text);
+                        nameField.moveCursorToEnd(false);
+                        this.mc.player.connection.send(new ServerboundRenameItemPacket(text));
                         this.setDelay();
                         return;
                     }
                 }
             }
 
-            if (screenHandler.getLevelCost() > this.mc.player.experienceLevel) {
-                this.needLevel = screenHandler.getLevelCost();
+            if (screenHandler.getCost() > this.mc.player.experienceLevel) {
+                this.needLevel = screenHandler.getCost();
                 this.delayCloseNext(Steps.LEVEL);
             } else {
                 InvUtils.shiftClick().slotId(2);
@@ -462,8 +461,8 @@ public class AutoEnchantment extends StepModule {
     }
 
     private void grind() {
-        if (this.mc.player.currentScreenHandler instanceof GrindstoneScreenHandler screenHandler) {
-            if (screenHandler.getSlot(0).getStack() == ItemStack.EMPTY) {
+        if (this.mc.player.containerMenu instanceof GrindstoneMenu screenHandler) {
+            if (screenHandler.getSlot(0).getItem() == ItemStack.EMPTY) {
                 if (this.getItemStack(this.index1).getItem() != this.itemStack1.getItem()) {
                     this.delayCloseNext(Steps.NEXT);
                     return;
@@ -475,7 +474,7 @@ public class AutoEnchantment extends StepModule {
                 InvUtils.shiftClick().slotId(2);
                 this.delayCloseNext(Steps.NEXT);
             }
-        } else if (this.mc.world.getBlockState(this.grindPos).getBlock() != Blocks.GRINDSTONE) {
+        } else if (this.mc.level.getBlockState(this.grindPos).getBlock() != Blocks.GRINDSTONE) {
             this.breakStep("砂轮位置错误");
         } else {
             this.rotateAndOpen(this.grindPos);
@@ -502,15 +501,15 @@ public class AutoEnchantment extends StepModule {
         if (this.needTakeBook.isEmpty()) {
             this.delayCloseNext(Steps.NEXT);
         } else {
-            RegistryKey<Enchantment> needBook = this.needTakeBook.getFirst();
+            ResourceKey<Enchantment> needBook = this.needTakeBook.getFirst();
             BlockPos kitPos = this.enchantmentPosMap.get(needBook);
-            if (this.mc.player.currentScreenHandler instanceof PlayerScreenHandler) {
+            if (this.mc.player.containerMenu instanceof InventoryMenu) {
                 if (kitPos == null) {
                     this.warning("找不到<" + Names.get(needBook) + ">容器");
                     this.toggle();
                     return;
                 }
-                if (!HeItemUtils.isShulkerBox(this.mc.world.getBlockState(kitPos).getBlock().asItem())) {
+                if (!HeItemUtils.isShulkerBox(this.mc.level.getBlockState(kitPos).getBlock().asItem())) {
                     this.warning("找不到<" + Names.get(needBook) + ">容器");
                     this.setDelay();
                     return;
@@ -536,10 +535,10 @@ public class AutoEnchantment extends StepModule {
         }
     }
 
-    private ItemStack nextNeedBook(RegistryKey<Enchantment> needBook) {
+    private ItemStack nextNeedBook(ResourceKey<Enchantment> needBook) {
         return this.nextScreenStack(value -> {
             if (value.getItem() == Items.ENCHANTED_BOOK) {
-                Set<RegistryKey<Enchantment>> enchantments = EnchantmentUtils.getEnchantment(value);
+                Set<ResourceKey<Enchantment>> enchantments = EnchantmentUtils.getEnchantment(value);
                 return enchantments.contains(needBook);
             }
             return false;
@@ -552,7 +551,7 @@ public class AutoEnchantment extends StepModule {
                 if (value.getItem() != this.onlyRenameItem) {
                     return false;
                 }
-                Text customName = value.getCustomName();
+                Component customName = value.getCustomName();
                 boolean alreadyRenamed = customName != null && this.newName.get().equals(customName.getString());
                 return !alreadyRenamed;
             });
@@ -569,17 +568,17 @@ public class AutoEnchantment extends StepModule {
             if (targetStack.isEmpty()) {
                 this.delayNext(Steps.TAKE_ITEM);
             } else {
-                Set<RegistryKey<Enchantment>> targetEnchantments = this.selectedEnchantments.get();
-                Set<RegistryKey<Enchantment>> itemEnchantments = EnchantmentUtils.getEnchantment(targetStack);
+                Set<ResourceKey<Enchantment>> targetEnchantments = this.selectedEnchantments.get();
+                Set<ResourceKey<Enchantment>> itemEnchantments = EnchantmentUtils.getEnchantment(targetStack);
                 if (!targetEnchantments.containsAll(itemEnchantments)) {
                     this.setIndex1(this.getCurPlayerSlot());
                     this.delayNext(Steps.GRIND);
                 } else {
-                    Set<RegistryKey<Enchantment>> itemAllEnchantments = EnchantmentUtils.getEnchantment(targetStack, true);
+                    Set<ResourceKey<Enchantment>> itemAllEnchantments = EnchantmentUtils.getEnchantment(targetStack, true);
                     if (itemAllEnchantments.containsAll(targetEnchantments)) {
                         this.delayNext(Steps.PUT_ITEM);
                     } else {
-                        HashSet<RegistryKey<Enchantment>> missingEnchantments = new HashSet<>(targetEnchantments);
+                        HashSet<ResourceKey<Enchantment>> missingEnchantments = new HashSet<>(targetEnchantments);
                         missingEnchantments.removeAll(itemAllEnchantments);
                         EnchantmentMargeNode margeNode = EnchantmentUtils.bestStepSimple(targetStack, missingEnchantments);
                         this.getSlotOrMarge(margeNode);
@@ -661,15 +660,15 @@ public class AutoEnchantment extends StepModule {
     }
 
     private int getLevelCost(ItemStack firstStack, ItemStack secondStack, String text) {
-        this.anvilLevelHandler.getSlot(0).setStack(firstStack);
+        this.anvilLevelHandler.getSlot(0).setByPlayer(firstStack);
         if (!secondStack.isEmpty()) {
-            this.anvilLevelHandler.getSlot(1).setStack(secondStack);
+            this.anvilLevelHandler.getSlot(1).setByPlayer(secondStack);
         }
         if (text != null) {
-            this.anvilLevelHandler.setNewItemName(text);
+            this.anvilLevelHandler.setItemName(text);
         }
-        this.anvilLevelHandler.updateResult();
-        return this.anvilLevelHandler.getLevelCost();
+        this.anvilLevelHandler.createResult();
+        return this.anvilLevelHandler.getCost();
     }
 
     @Override

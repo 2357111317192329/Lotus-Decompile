@@ -12,13 +12,12 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.Map.Entry;
 import java.util.stream.Collectors;
-import meteordevelopment.meteorclient.mixin.ContainerComponentAccessor;
-import net.minecraft.component.ComponentMap;
-import net.minecraft.component.DataComponentTypes;
-import net.minecraft.item.Item;
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.Items;
-import net.minecraft.util.collection.DefaultedList;
+import net.minecraft.core.component.DataComponentMap;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.component.ItemContainerContents;
 
 public class ShulkerBoxReader implements Iterable<ItemStack> {
     private final ItemStack boxItemStack;
@@ -72,7 +71,7 @@ public class ShulkerBoxReader implements Iterable<ItemStack> {
         if (this.itemBo != null) {
             return this.itemBo;
         } else {
-            this.itemBo = new ItemBo(Items.AIR.getDefaultStack());
+            this.itemBo = new ItemBo(Items.AIR.getDefaultInstance());
 
             for (ItemStack stack : this.readItemStackArr()) {
                 if (!stack.isEmpty()) {
@@ -123,7 +122,7 @@ public class ShulkerBoxReader implements Iterable<ItemStack> {
 
             for (Entry<ItemBo, Integer> entry : itemQtyMap.entrySet()) {
                 ItemBo itemBo = entry.getKey();
-                double ratio = entry.getValue().doubleValue() / itemBo.getItem().getMaxCount();
+                double ratio = entry.getValue().doubleValue() / itemBo.getItem().getDefaultMaxStackSize();
 
                 if (ratio > maxRatio) {
                     maxRatio = ratio;
@@ -131,7 +130,7 @@ public class ShulkerBoxReader implements Iterable<ItemStack> {
                 }
             }
 
-            this.maximumItemStack = Items.AIR.getDefaultStack();
+            this.maximumItemStack = Items.AIR.getDefaultInstance();
 
             if (resultEntry != null) {
                 ItemBo targetItemBo = resultEntry.getKey();
@@ -157,7 +156,7 @@ public class ShulkerBoxReader implements Iterable<ItemStack> {
             for (ItemStack stack : itemStacks) {
                 if (!stack.isEmpty()) {
                     ShulkerBoxItemKey shulkerBoxItemKey = new ShulkerBoxItemKey(stack.getItem(), stack.getComponents());
-                    ItemStack condensedStack = stackByShulkerBoxItemKey.computeIfAbsent(shulkerBoxItemKey, key -> stack.copyAndEmpty());
+                    ItemStack condensedStack = stackByShulkerBoxItemKey.computeIfAbsent(shulkerBoxItemKey, key -> stack.copyAndClear());
                     int count = condensedStack.getCount() + stack.getCount();
                     condensedStack.setCount(count);
                 }
@@ -190,12 +189,12 @@ public class ShulkerBoxReader implements Iterable<ItemStack> {
     private ItemStack[] readItemStackArr() {
         if (this.cacheItemStackArr == null) {
             ItemStack[] itemStacks = new ItemStack[27];
-            Arrays.fill(itemStacks, Items.AIR.getDefaultStack());
-            ComponentMap componentMap = this.boxItemStack.getComponents();
+            Arrays.fill(itemStacks, Items.AIR.getDefaultInstance());
+            DataComponentMap componentMap = this.boxItemStack.getComponents();
 
-            if (componentMap.contains(DataComponentTypes.CONTAINER)) {
-                ContainerComponentAccessor containerComponentAccessor = (ContainerComponentAccessor) (Object) componentMap.get(DataComponentTypes.CONTAINER);
-                DefaultedList<ItemStack> defaultedList = containerComponentAccessor.meteor$getStacks();
+            if (componentMap.has(DataComponents.CONTAINER)) {
+                ItemContainerContents container = componentMap.get(DataComponents.CONTAINER);
+                List<ItemStack> defaultedList = container.allItemsCopyStream().toList();
 
                 for (int index = 0; index < defaultedList.size(); index++) {
                     itemStacks[index] = defaultedList.get(index).copy();

@@ -3,8 +3,8 @@ package com.xiaohe66.mc.meteor.lotus.util.enchantment.impl;
 import com.xiaohe66.mc.meteor.lotus.util.enchantment.EnchantmentNode;
 import java.util.HashSet;
 import java.util.Set;
-import net.minecraft.enchantment.Enchantment;
-import net.minecraft.registry.RegistryKey;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.world.item.enchantment.Enchantment;
 
 public class EnchantmentMargeNode implements EnchantmentNode {
     private final EnchantmentNode left;
@@ -12,7 +12,7 @@ public class EnchantmentMargeNode implements EnchantmentNode {
     private final int repairCost;
     private final int cost;
     private int costSum = -1;
-    private Set<RegistryKey<Enchantment>> allEnchantmentKey;
+    private Set<ResourceKey<Enchantment>> allEnchantmentKey;
 
     public EnchantmentMargeNode(EnchantmentNode left, EnchantmentNode right) {
         this.left = left;
@@ -48,9 +48,9 @@ public class EnchantmentMargeNode implements EnchantmentNode {
         return this.right;
     }
 
-    public Set<RegistryKey<Enchantment>> getAllEnchantmentKey() {
+    public Set<ResourceKey<Enchantment>> getAllEnchantmentKey() {
         if (this.allEnchantmentKey == null) {
-            Set<RegistryKey<Enchantment>> all = new HashSet<>();
+            Set<ResourceKey<Enchantment>> all = new HashSet<>();
             EnchantmentNode node = this.left;
             if (node instanceof EnchantmentMargeNode margeNode) {
                 all.addAll(margeNode.getAllEnchantmentKey());

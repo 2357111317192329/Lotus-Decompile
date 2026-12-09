@@ -7,9 +7,9 @@ import java.awt.Color;
 import java.util.List;
 import meteordevelopment.meteorclient.MeteorClient;
 import meteordevelopment.meteorclient.settings.Setting;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.item.ItemStack;
-import net.minecraft.screen.slot.Slot;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.world.inventory.Slot;
+import net.minecraft.world.item.ItemStack;
 import org.joml.Matrix3x2fStack;
 
 public class KitIconRenderer {
@@ -23,16 +23,16 @@ public class KitIconRenderer {
         this.offsetY = offsetY;
     }
 
-    public void render(DrawContext drawContext) {
-        int scaledWidth = MeteorClient.mc.getWindow().getScaledWidth();
-        int scaledHeight = MeteorClient.mc.getWindow().getScaledHeight();
+    public void render(GuiGraphicsExtractor drawContext) {
+        int scaledWidth = MeteorClient.mc.getWindow().getGuiScaledWidth();
+        int scaledHeight = MeteorClient.mc.getWindow().getGuiScaledHeight();
         int hotbarWidth = 182;
         int hotbarHeight = 22;
         int x = (scaledWidth - hotbarWidth) / 2 + 3;
         int y = scaledHeight - hotbarHeight + 3;
 
         for (int i = 0; i < 9; i++) {
-            ItemStack stack = MeteorClient.mc.player.getInventory().getStack(i);
+            ItemStack stack = MeteorClient.mc.player.getInventory().getItem(i);
             if (stack != null && HeItemUtils.isShulkerBox(stack.getItem())) {
                 int itemX = x + i * 20;
                 this.drawIcon(drawContext, stack, itemX, y);
@@ -40,31 +40,31 @@ public class KitIconRenderer {
         }
     }
 
-    public void render(DrawContext drawContext, List<Slot> slots) {
+    public void render(GuiGraphicsExtractor drawContext, List<Slot> slots) {
         for (Slot slot : slots) {
-            ItemStack stack = slot.getStack();
+            ItemStack stack = slot.getItem();
             if (stack != null && HeItemUtils.isShulkerBox(stack.getItem())) {
                 this.drawIcon(drawContext, stack, slot.x, slot.y);
             }
         }
     }
 
-    private void drawIcon(DrawContext drawContext, ItemStack stack, int x, int y) {
+    private void drawIcon(GuiGraphicsExtractor drawContext, ItemStack stack, int x, int y) {
         ShulkerBoxReader reader = new ShulkerBoxReader(stack);
         ItemStack maxItem = reader.getMaximumItem();
         if (!maxItem.isEmpty()) {
             float scale = this.iconScale.get().floatValue();
-            Matrix3x2fStack matrices = drawContext.getMatrices();
+            Matrix3x2fStack matrices = drawContext.pose();
             matrices.pushMatrix();
             matrices.translate(x + this.offsetX.get(), y + this.offsetY.get());
             matrices.scale(scale, scale);
-            drawContext.drawItem(maxItem, 0, 0);
+            drawContext.item(maxItem, 0, 0);
             matrices.popMatrix();
             matrices.pushMatrix();
             matrices.translate(-2.0F, 0.0F);
             int barTop = 2;
             int barHeight = 12;
-            int fillHeight = (int)(maxItem.getCount() * 1.0 / maxItem.getMaxCount() / 27.0 * barHeight);
+            int fillHeight = (int)(maxItem.getCount() * 1.0 / maxItem.getMaxStackSize() / 27.0 * barHeight);
             int barX1 = x + 16;
             int barX2 = x + 17;
             int barY1 = y + barTop;

@@ -16,10 +16,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
 import meteordevelopment.meteorclient.utils.player.ChatUtils;
-import net.minecraft.item.Item;
-import net.minecraft.item.Items;
-import net.minecraft.registry.Registries;
-import net.minecraft.util.Identifier;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.Items;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -96,8 +96,8 @@ public class ConfigUtils {
     public static void saveMappings(String path, Map<Item, ClearUpMapping> mappings) {
         LinkedHashMap<String, List<String>> json = new LinkedHashMap<>();
         for (ClearUpMapping mapping : mappings.values()) {
-            String target = Registries.ITEM.getId(mapping.getTargetItem()).getPath();
-            List<String> related = mapping.getRelatedItems().stream().map(Registries.ITEM::getId).map(Identifier::toShortString).toList();
+            String target = BuiltInRegistries.ITEM.getKey(mapping.getTargetItem()).getPath();
+            List<String> related = mapping.getRelatedItems().stream().map(BuiltInRegistries.ITEM::getKey).map(Identifier::toShortString).toList();
             json.put(target, related);
         }
         String content = GSON.toJson(json);
@@ -151,7 +151,7 @@ public class ConfigUtils {
         if (identifier == null) {
             return null;
         }
-        Item item = Registries.ITEM.get(identifier);
+        Item item = BuiltInRegistries.ITEM.getValue(identifier);
         return item == Items.AIR ? null : item;
     }
 }

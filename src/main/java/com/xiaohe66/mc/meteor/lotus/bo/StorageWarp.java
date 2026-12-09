@@ -7,8 +7,8 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
-import net.minecraft.item.Item;
-import net.minecraft.item.ItemStack;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
 
 public class StorageWarp {
     private final ItemStack[] stacks;
@@ -46,7 +46,7 @@ public class StorageWarp {
                 Map.Entry<ItemBo, ItemStack> bestEntry = null;
 
                 for (Map.Entry<ItemBo, ItemStack> entry : stacksByItemBo.entrySet()) {
-                    double ratio = entry.getValue().getCount() * 1.0 / entry.getKey().getItem().getMaxCount();
+                    double ratio = entry.getValue().getCount() * 1.0 / entry.getKey().getItem().getDefaultMaxStackSize();
                     if (ratio > bestRatio) {
                         bestRatio = ratio;
                         bestEntry = entry;
@@ -93,7 +93,7 @@ public class StorageWarp {
             Map.Entry<ItemBo, Integer> bestEntry = null;
 
             for (Map.Entry<ItemBo, Integer> entry : this.itemCounts.entrySet()) {
-                double ratio = entry.getValue().doubleValue() / entry.getKey().getItem().getMaxCount();
+                double ratio = entry.getValue().doubleValue() / entry.getKey().getItem().getDefaultMaxStackSize();
                 if (ratio > bestRatio) {
                     bestRatio = ratio;
                     bestEntry = entry;

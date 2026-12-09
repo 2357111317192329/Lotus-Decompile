@@ -1,10 +1,10 @@
 package com.xiaohe66.mc.meteor.lotus.event;
 
-import net.minecraft.client.gui.DrawContext;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 
 public class DrawMouseoverTooltipEvent extends Event {
     private static final DrawMouseoverTooltipEvent INSTANCE = new DrawMouseoverTooltipEvent();
-    private DrawContext drawContext;
+    private GuiGraphicsExtractor drawContext;
     private int mouseX;
     private int mouseY;
 
@@ -12,7 +12,7 @@ public class DrawMouseoverTooltipEvent extends Event {
         super(Stage.Pre);
     }
 
-    public static DrawMouseoverTooltipEvent get(DrawContext drawContext, int mouseX, int mouseY) {
+    public static DrawMouseoverTooltipEvent get(GuiGraphicsExtractor drawContext, int mouseX, int mouseY) {
         INSTANCE.setCancelled(false);
         INSTANCE.drawContext = drawContext;
         INSTANCE.mouseX = mouseX;
@@ -20,7 +20,7 @@ public class DrawMouseoverTooltipEvent extends Event {
         return INSTANCE;
     }
 
-    public DrawContext getDrawContext() {
+    public GuiGraphicsExtractor getDrawContext() {
         return this.drawContext;
     }
 
